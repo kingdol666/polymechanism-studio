@@ -140,7 +140,14 @@
 
 ### 10.4 发布与本机更新
 
-（安装包大小/SHA-256、Release URL、2.5.4→2.6.0 应用内更新 E2E 待本节补全。）
+- 安装包：`PolyMechanism-Studio-2.6.0-x64-Setup.exe`，**384,561,486 B**，SHA-256 `bf1bb0e13cc496c95a66d8afae1b2d3ae14d073ff33b90f7f82054a13f43b89a`。
+- Release：<https://github.com/kingdol666/polymechanism-studio/releases/tag/v2.6.0>；tag 指向 `04e55a562f`。
+- 最终 `verify:profile` / `verify:loader` 在本安装包对应的 win-unpacked 上 EXIT=0；包内 `workspaceRoot` 围栏与 2.6.0 版本已核对。
+- 2.5.4→2.6.0 应用内更新 E2E **通过**：安装版 2.5.4 手动检查 → 对话框「PolyMechanism Studio 2.6.0 已可用」→「下载」→ 缓存 `.partial` 中转（无保存对话框）→ 完成后「重启并安装」→ NSIS 静默 → 安装目录 exe FileVersion **2.6.0**。
+  - 下载文件 `PolyMechanism-Studio-2.6.0-windows.exe` 384,561,486 B，与 Release asset 的 `sha256:bf1bb0e1…f43b89a` 一致。
+  - 缓存静默清理：`%APPDATA%/PolyMechanism Studio/updates` 安装后只剩 `state.json`（安装包与 `pending-installer.json` 已删）。
+  - 安装版复核：页面 URL `dsh-desktop-version=2.6.0`；`/pm/health` 返回 **44 个工具**，含 `pm_import_instrument` / `pm_data_qc` / `pm_fastpath`；截图 `D:/pm-acceptance/ga-6curve-2026-12-03/installed-2.6.0.png`。
+  - 说明：安装器自动重启的实例未带 CDP 参数，验证时关闭后以 `--remote-debugging-port=9335` 重新启动；不影响安装结果。
 
 ## 11. 已知边界
 
