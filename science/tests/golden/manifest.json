@@ -1,0 +1,151 @@
+{
+  "version": 1,
+  "description": "Fixed-threshold regression set for the pm_science analysers. Expectations are the 2.6.0 tool outputs on the committed CC-BY source curves (regression guard, not an independent truth claim); the paper values and the 22-sample truth validation live in docs/polymechanism/acceptance/2026-11-30-characterization-suite-2.6.md.",
+  "coverage": {
+    "dsc": "1 paper (Cellulose 2025, 3 curves)",
+    "tensile": "1 paper (Cellulose 2025, 3 specimens)",
+    "waxs": "1 paper (keratin XRD, 2 azimuthal cuts)",
+    "ftir": "0 papers; synthetic truth-recovery only (selftest)",
+    "saxs": "0 papers; synthetic truth-recovery only (selftest)",
+    "rheology": "2 datasets (alginate strain sweep, xanthan frequency sweep)"
+  },
+  "entries": [
+    {
+      "id": "dsc-pla-am-h2",
+      "kind": "dsc",
+      "path": "data/dsc_PLA_AM_h2.csv",
+      "x": "temperature_C",
+      "y": "heat_flow_mW_per_mg",
+      "args": {"polymer": "pla", "heatingRateCPerMin": 10, "sampleMassMg": 1, "heatFlowUnit": "mW/mg"},
+      "expect": {
+        "tgC": {"value": 60.926, "abs": 2.0},
+        "tccC": {"value": 96.926, "abs": 2.0},
+        "tmC": {"value": 176.926, "abs": 2.0},
+        "xcPercent": {"value": 31.501, "abs": 2.5}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, PLA_AM heating-2 (secondary heating)"
+    },
+    {
+      "id": "dsc-10pn-am-h2",
+      "kind": "dsc",
+      "path": "data/dsc_10PN_AM_h2.csv",
+      "x": "temperature_C",
+      "y": "heat_flow_mW_per_mg",
+      "args": {"polymer": "pla", "heatingRateCPerMin": 10, "sampleMassMg": 1, "heatFlowUnit": "mW/mg"},
+      "expect": {
+        "tgC": {"value": 58.926, "abs": 2.0},
+        "tccC": {"value": 95.926, "abs": 2.0},
+        "tmC": {"value": 175.426, "abs": 2.0},
+        "xcPercent": {"value": 36.546, "abs": 2.5}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, 10PN_AM heating-2"
+    },
+    {
+      "id": "dsc-20pn-cr-h2",
+      "kind": "dsc",
+      "path": "data/dsc_20PN_CR_h2.csv",
+      "x": "temperature_C",
+      "y": "heat_flow_mW_per_mg",
+      "args": {"polymer": "pla", "heatingRateCPerMin": 10, "sampleMassMg": 1, "heatFlowUnit": "mW/mg"},
+      "expect": {
+        "tgC": {"value": 54.926, "abs": 2.0},
+        "tccC": {"value": 93.426, "abs": 2.0},
+        "tmC": {"value": 170.926, "abs": 2.0},
+        "xcPercent": {"value": 38.944, "abs": 2.5}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, 20PN_CR heating-2 (tool Xc on total mass; paper XC2 53.0 is PLA-normalised)"
+    },
+    {
+      "id": "tt-pla-am-1",
+      "kind": "tensile",
+      "path": "data/tt_PLA_AM_1.csv",
+      "x": "strain",
+      "y": "stress_MPa",
+      "expect": {
+        "modulusMpa": {"value": 2505.4, "rel": 0.08},
+        "utsMpa": {"value": 62.847, "abs": 2.0},
+        "elongationPercent": {"value": 4.303, "abs": 0.2}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, Zwick PLA_AM specimen 1 (gauge 70 mm, 40 mm²)"
+    },
+    {
+      "id": "tt-10pn-am-1",
+      "kind": "tensile",
+      "path": "data/tt_10PN_AM_1.csv",
+      "x": "strain",
+      "y": "stress_MPa",
+      "expect": {
+        "modulusMpa": {"value": 2614.6, "rel": 0.08},
+        "utsMpa": {"value": 47.445, "abs": 2.0},
+        "elongationPercent": {"value": 2.782, "abs": 0.2}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, Zwick 10PN_AM specimen 1"
+    },
+    {
+      "id": "tt-20pn-cr-1",
+      "kind": "tensile",
+      "path": "data/tt_20PN_CR_1.csv",
+      "x": "strain",
+      "y": "stress_MPa",
+      "expect": {
+        "modulusMpa": {"value": 2636.1, "rel": 0.08},
+        "utsMpa": {"value": 34.045, "abs": 2.0},
+        "elongationPercent": {"value": 1.835, "abs": 0.2}
+      },
+      "source": "Cellulose 2025 DOI 10.1007/s10570-025-06798-z, Zenodo 18979413, Zwick 20PN_CR specimen 1 (single specimen; paper anchor 22.7 MPa is a 5-specimen mean)"
+    },
+    {
+      "id": "waxs-nail-m",
+      "kind": "waxs",
+      "path": "data/waxs_nail_meridional.csv",
+      "x": "two_theta_deg",
+      "y": "intensity",
+      "expect": {
+        "crystallinityIndex": {"value": 0.1614, "abs": 0.012},
+        "peaks.0": {"value": 20.815, "abs": 0.15},
+        "r2": {"value": 0.8834, "abs": 0.03}
+      },
+      "source": "Keratin (human nail) XRD, Zenodo 22100448, meridional cut; standalone dataset, no linked paper conclusions"
+    },
+    {
+      "id": "waxs-nail-e",
+      "kind": "waxs",
+      "path": "data/waxs_nail_equatorial.csv",
+      "x": "two_theta_deg",
+      "y": "intensity",
+      "expect": {
+        "crystallinityIndex": {"value": 0.1531, "abs": 0.012},
+        "peaks.0": {"value": 20.898, "abs": 0.15},
+        "r2": {"value": 0.8562, "abs": 0.03}
+      },
+      "source": "Keratin (human nail) XRD, Zenodo 22100448, equatorial cut; standalone dataset"
+    },
+    {
+      "id": "rheo-alginate-s2",
+      "kind": "rheology",
+      "path": "data/alginate_unsterilized_s2.csv",
+      "x": "strain_percent",
+      "y": "storage_Pa",
+      "args": {"mode": "strain"},
+      "expect": {
+        "plateauStoragePa": {"value": 13998.0, "abs": 400.0},
+        "lveLimitPercent": {"value": 0.0317, "abs": 0.02}
+      },
+      "source": "Zenodo 19230556, unsterilized Ca-alginate strain sweep, Gels 2026 12(6) 478; paper plateau 14.1±2.3 kPa, LVER 0.15±0.06% (tool criterion differs)"
+    },
+    {
+      "id": "rheo-xanthan-0xg",
+      "kind": "rheology",
+      "path": "data/xanthan_NaCl_0_XG_freq.csv",
+      "x": "omega_rad_s",
+      "y": "storage_Pa",
+      "args": {"lossColumn": "loss_Pa"},
+      "expect": {
+        "crossoverOmega": {"value": 1.4165, "rel": 0.05},
+        "terminalStorageSlope": {"value": 0.8112, "abs": 0.1},
+        "eta0PaS": {"value": 0.6919, "rel": 0.1}
+      },
+      "source": "Mendeley 10.17632/ntgfb38k69.3, xanthan gum NaCl_0_XG frequency sweep (Hz converted to rad/s); paper reports acquisition parameters only, values are dataset-derived"
+    }
+  ]
+}

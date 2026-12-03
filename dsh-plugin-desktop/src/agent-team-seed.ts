@@ -103,6 +103,13 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_sim_diffusion',
       'pm_model_fit',
       'pm_mechanism_screen',
+      'pm_saxs_pro',
+      'pm_dsc_analyze',
+      'pm_tensile_analyze',
+      'pm_rheology_analyze',
+      'pm_import_instrument',
+      'pm_data_qc',
+      'pm_fastpath',
       'pm_experiment_plan',
       'read',
       'grep',
@@ -114,7 +121,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_recall',
       'domain_remember',
     ],
-    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing'],
+    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
     contract: '输出：{"findings":[],"hypotheses":[],"evidenceIds":[],"gaps":[],"nextActions":[]}',
   },
   {
@@ -129,6 +136,13 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_saxs_analyze',
       'pm_hermans_analyze',
       'pm_waxs_pro',
+      'pm_saxs_pro',
+      'pm_dsc_analyze',
+      'pm_tensile_analyze',
+      'pm_rheology_analyze',
+      'pm_import_instrument',
+      'pm_data_qc',
+      'pm_fastpath',
       'pm_sim_crystallization',
       'pm_model_fit',
       'pm_evidence_record',
@@ -149,7 +163,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pwsh',
       'todo_write',
     ],
-    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing'],
+    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
     contract: '输出：{"measurements":[],"conditions":[],"evidenceIds":[],"fitQuality":{},"gaps":[]}',
   },
   {
@@ -339,6 +353,25 @@ const UPGRADE_MECHANISM_SCREEN: Readonly<Record<string, readonly string[]>> = Ob
   modeler: ['pm_mechanism_screen'],
 })
 
+/** 2.6.0 -> 2.6.0 (characterization round): DSC / tensile / rheology / extended
+ * SAXS analysis for the two measurement-facing experts, with the three new
+ * method skills. Same pristine-subset gate as the earlier stages. */
+const UPGRADE_CHARACTERIZATION: Readonly<Record<string, {
+  readonly tools: readonly string[]
+  readonly skills: readonly string[]
+}>> = Object.freeze({
+  physicist: {
+    tools: ['pm_saxs_pro', 'pm_dsc_analyze', 'pm_tensile_analyze', 'pm_rheology_analyze',
+            'pm_import_instrument', 'pm_data_qc', 'pm_fastpath'],
+    skills: ['dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
+  },
+  characterization: {
+    tools: ['pm_saxs_pro', 'pm_dsc_analyze', 'pm_tensile_analyze', 'pm_rheology_analyze',
+            'pm_import_instrument', 'pm_data_qc', 'pm_fastpath'],
+    skills: ['dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
+  },
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -371,6 +404,7 @@ function upgradeAgentStore(
   for (const blueprint of BLUEPRINTS) {
     const spec = UPGRADE_2_5_0[blueprint.name]
     const extension = UPGRADE_MECHANISM_SCREEN[blueprint.name] ?? []
+    const analysis = UPGRADE_CHARACTERIZATION[blueprint.name]
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -381,7 +415,10 @@ function upgradeAgentStore(
       && spec.addTools.every(tool => existingTools.includes(tool))
       && spec.addSkills.every(skill => existingSkills.includes(skill)))
     const hasExtension = extension.every(tool => existingTools.includes(tool))
-    if (already25 && hasExtension) continue
+    const hasAnalysis = analysis === undefined || (
+      analysis.tools.every(tool => existingTools.includes(tool))
+      && analysis.skills.every(skill => existingSkills.includes(skill)))
+    if (already25 && hasExtension && hasAnalysis) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -436,6 +473,20 @@ function upgradeAgentStore(
         changed = true
       } else if (already25) {
         logger?.info(`agent team: ${blueprint.name} has a customized whitelist; mechanism screening tool not added`)
+      }
+    }
+
+    if (analysis !== undefined && !hasAnalysis) {
+      const priorTools = blueprint.tools.filter(tool => !analysis.tools.includes(tool))
+      const priorSkills = blueprint.skills.filter(skill => !analysis.skills.includes(skill))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+        && nextSkills.every(skill => priorSkills.includes(skill))
+      if (stillPristine) {
+        for (const tool of analysis.tools) if (!nextTools.includes(tool)) nextTools.push(tool)
+        for (const skill of analysis.skills) if (!nextSkills.includes(skill)) nextSkills.push(skill)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; characterization analysis tools not added`)
       }
     }
 

@@ -43,6 +43,8 @@ const PM_REGRESSION_TOOLS = Object.freeze([
   'pm_literature_read', 'pm_literature_extract',
   'pm_literature_search', 'pm_literature_screen', 'pm_literature_download',
   'pm_mechanism_screen',
+  'pm_dsc_analyze', 'pm_tensile_analyze', 'pm_rheology_analyze', 'pm_saxs_pro',
+  'pm_import_instrument', 'pm_data_qc', 'pm_fastpath',
 ])
 const REQUIRED_SKILLS = Object.freeze([
   'zotero',

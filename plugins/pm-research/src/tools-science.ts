@@ -336,6 +336,339 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
     }))
 
     scope.tools.register(defineTool({
+      name: 'pm_dsc_analyze',
+      description: 'DSC 热分析：Tg（台阶中点）/Tm（熔融峰）/冷结晶峰识别，ΔHm 与结晶度（按聚合物 ΔHm0 表，可覆盖），并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        temperatureColumn: { type: 'string', description: '温度列（°C）' },
+        heatFlowColumn: { type: 'string', description: '热流列（mW）' },
+        polymer: { type: 'string', description: '聚合物键（pe/pp/pet/pla/pva/pa6/pcl/pvdf/...），用于 ΔHm0 查表' },
+        deltaH0Jg: { type: 'number', description: '覆盖 100% 结晶熔融焓（J/g）' },
+        endothermSign: { type: 'integer', description: '吸热峰方向：-1 向下（常见），+1 向上' },
+        heatingRateCPerMin: { type: 'number', description: '升温速率（°C/min），换算 J/g 必需' },
+        sampleMassMg: { type: 'number', description: '样品质量（mg），换算 J/g 必需' },
+        heatFlowUnit: { type: 'string', enum: ['mW', 'mW/mg', 'W/g'], description: '热流单位（默认 mW）；mW/mg 或 W/g 时需 sampleMassMg' },
+        tgRangeC: { type: 'array', items: { type: 'number' }, description: '可选 Tg 搜索窗口 [低, 高] °C' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; temperatureColumn?: string; heatFlowColumn?: string; polymer?: string
+        deltaH0Jg?: number; endothermSign?: number; heatingRateCPerMin?: number; sampleMassMg?: number
+        heatFlowUnit?: 'mW' | 'mW/mg' | 'W/g'; tgRangeC?: number[]
+      }, exec) {
+        return analyze('pm_dsc_analyze', 'dsc', {
+          ...args,
+          xColumn: args.temperatureColumn,
+          yColumn: args.heatFlowColumn,
+        }, exec, engine, series => ({
+          temperature: series.x,
+          heatFlow: series.y,
+          ...(args.polymer === undefined ? {} : { polymer: args.polymer }),
+          ...(args.deltaH0Jg === undefined ? {} : { deltaH0Jg: args.deltaH0Jg }),
+          ...(args.endothermSign === undefined ? {} : { endothermSign: args.endothermSign }),
+          ...(args.heatingRateCPerMin === undefined ? {} : { heatingRateCPerMin: args.heatingRateCPerMin }),
+          ...(args.sampleMassMg === undefined ? {} : { sampleMassMg: args.sampleMassMg }),
+          ...(args.heatFlowUnit === undefined ? {} : { heatFlowUnit: args.heatFlowUnit }),
+          ...(args.tgRangeC === undefined ? {} : { tgRangeC: args.tgRangeC }),
+        }), result => `DSC: Tg ${String((result.glassTransition as { midpoint_c?: unknown } | null)?.midpoint_c)} °C; Tm ${String((result.melting as { peak_c?: unknown } | null)?.peak_c)} °C; ΔHm ${String(result.deltaHmJg)} J/g; Xc ${String(result.crystallinityPercent)} %`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_tensile_analyze',
+      description: '拉伸应力-应变曲线：弹性模量（最强线性窗）/0.2% 屈服/UTS/断裂伸长/韧性与 Hollomon 硬化指数，并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        strainColumn: { type: 'string', description: '工程应变列（mm/mm）' },
+        stressColumn: { type: 'string', description: '工程应力列（MPa）' },
+        elasticWindow: { type: 'array', items: { type: 'number' }, description: '可选模量拟合窗口 [低, 高] 应变' },
+        yieldOffset: { type: 'number', description: '屈服偏置应变（默认 0.002）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; strainColumn?: string; stressColumn?: string; elasticWindow?: number[]; yieldOffset?: number
+      }, exec) {
+        return analyze('pm_tensile_analyze', 'tensile', {
+          ...args,
+          xColumn: args.strainColumn,
+          yColumn: args.stressColumn,
+        }, exec, engine, series => ({
+          strain: series.x,
+          stress: series.y,
+          ...(args.elasticWindow === undefined ? {} : { elasticWindow: args.elasticWindow }),
+          ...(args.yieldOffset === undefined ? {} : { yieldOffset: args.yieldOffset }),
+        }), result => `Tensile: E ${String(result.modulusMpa)} MPa; yield ${String(result.yieldStrengthMpa)} MPa; UTS ${String(result.utsMpa)} MPa; break ${String(result.elongationPercent)} %; toughness ${String(result.toughnessMJm3)} MJ/m³`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_rheology_analyze',
+      description: 'SAOS 流变：频率扫描（终端斜率/交点/Cross 零剪切黏度）、应变扫描（线性黏弹上限）、多温度 TTS+WLF 移位，并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        omegaColumn: { type: 'string', description: '角频率列（rad/s）；应变扫描时省略' },
+        storageColumn: { type: 'string', required: true, description: '储能模量 G′（Pa）' },
+        lossColumn: { type: 'string', description: '损耗模量 G″（Pa）；频率扫描必需' },
+        strainColumn: { type: 'string', description: '应变振幅列（%）；应变扫描必需' },
+        temperatureColumn: { type: 'string', description: '温度列（°C）；出现多温度时启用 TTS+WLF' },
+        referenceTemperatureC: { type: 'number', description: 'TTS 参考温度 °C（默认取中位温度档）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; omegaColumn?: string; storageColumn: string; lossColumn?: string
+        strainColumn?: string; temperatureColumn?: string; referenceTemperatureC?: number
+      }, exec) {
+        const auth = authorize('pm_rheology_analyze', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        try {
+          const root = sessionWorkspace(exec.agent)
+          const path = resolveDataPath(args.dataPath, root)
+          const dataset = await readCsvColumns(path, 3)
+          const index = (name: string): number => {
+            const found = dataset.columns.indexOf(name)
+            if (found < 0) throw new ScienceFailure('COLUMN_NOT_FOUND', `${path} has no column ${name}: ${dataset.columns.join(', ')}`)
+            return found
+          }
+          const numeric = (name: string): number[] => {
+            const column = index(name)
+            return dataset.rows.map((row) => {
+              const value = Number(row[column])
+              if (!Number.isFinite(value)) throw new ScienceFailure('INVALID_CELL', `column ${name} contains a non-numeric cell`)
+              return value
+            })
+          }
+          const request: Record<string, unknown> = { storage: numeric(args.storageColumn) }
+          if (args.omegaColumn !== undefined) request.omega = numeric(args.omegaColumn)
+          if (args.lossColumn !== undefined) request.loss = numeric(args.lossColumn)
+          if (args.strainColumn !== undefined) request.strain = numeric(args.strainColumn)
+          if (args.temperatureColumn !== undefined) request.temperature = numeric(args.temperatureColumn)
+          if (args.referenceTemperatureC !== undefined) request.referenceTemperatureC = args.referenceTemperatureC
+          const result = await runScience('rheology', request, { signal: exec.signal })
+          if (args.record === false) return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
+          const recorded = await engine.recordAnalysis(args.projectId, {
+            tool: 'pm_rheology_analyze',
+            result,
+            dataPath: path,
+            claimSupport: args.claimSupport ?? `流变(${String(result.mode)}): ${JSON.stringify({
+              crossover: result.crossover, eta0: (result.crossModel as { eta0PaS?: unknown } | null)?.eta0PaS,
+              lve: (result.strainSweep as { lveLimitPercent?: unknown } | undefined)?.lveLimitPercent,
+            })}`,
+            ...(args.polarity === undefined ? {} : { polarity: args.polarity }),
+            ...(args.strength === undefined ? {} : { strength: args.strength }),
+            recordedBy: auth.actor,
+          })
+          return toToolJson({
+            ok: true,
+            data: { analysis: result, evidence: recorded.evidence, artifactPath: recorded.artifactPath, deduped: recorded.deduped },
+          })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_import_instrument',
+      description: [
+        '把仪器原始导出转换为 tidy CSV + provenance（源文件 SHA-256、编码、分隔符、列映射、单位、换算公式、QC）。',
+        '支持：netzsch_dsc（##Temp. 表头/制表符/德式小数/多段扫描，默认取第二段升温）、ta_dsc（Temperature + Heat Flow，W/g 或 mW）、',
+        'zwick_tensile（testXpert III，; 分隔，伸长 mm + 力 N）、instron_tensile（Extension mm + Load N）、rheology_csv（频率/应变 + G′/G″，Hz 自动换 rad/s）、ftir_csv / saxs_csv / generic_csv。',
+        'Zwick/Instron 的力/位移导出必须给 gaugeLengthMm 与 areaMm2；不给就报错，绝不猜截面。',
+        '热流单位原样保留（mW / mW/mg / W/g），在 provenance.suggestedArgs.heatFlowUnit 里交给 pm_dsc_analyze，不静默换算。',
+      ].join('\n'),
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true, description: '仪器原始导出文件' },
+        kind: {
+          type: 'string',
+          description: '格式：auto（默认，按表头嗅探）/ netzsch_dsc / ta_dsc / zwick_tensile / instron_tensile / ftir_csv / saxs_csv / generic_csv',
+        },
+        gaugeLengthMm: { type: 'number', description: '拉伸标距（mm），力/位移导出必需' },
+        areaMm2: { type: 'number', description: '拉伸截面积（mm²），力导出必需' },
+        sampleMassMg: { type: 'number', description: 'DSC 样品质量（mg），记录到 provenance 并用于单位归一' },
+        xColumn: { type: 'string', description: '显式指定 x 列表头（覆盖别名嗅探）' },
+        yColumn: { type: 'string', description: '显式指定 y 列表头' },
+        outputDir: { type: 'string', required: true, description: '输出目录（工作区内，写 <name>_tidy.csv 与 <name>_import.json）' },
+        name: { type: 'string', description: '输出文件基名（默认源文件名）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; kind?: string; gaugeLengthMm?: number; areaMm2?: number
+        sampleMassMg?: number; xColumn?: string; yColumn?: string; outputDir: string; name?: string
+      }, exec) {
+        const auth = authorize('pm_import_instrument', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        try {
+          const root = sessionWorkspace(exec.agent)
+          const path = resolveDataPath(args.dataPath, root)
+          const outDir = resolveDataPath(args.outputDir, root)
+          const request: Record<string, unknown> = { path, outputDir: outDir }
+          for (const key of ['kind', 'gaugeLengthMm', 'areaMm2', 'sampleMassMg', 'xColumn', 'yColumn', 'name'] as const) {
+            if (args[key] !== undefined) request[key] = args[key]
+          }
+          const result = await runScience('import' as ScienceTool, request, { signal: exec.signal })
+          return toToolJson({ ok: true, data: result })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_data_qc',
+      description: '数据质量门：采样步长/间隙/重复点、单调性、单位合理范围、信噪比、基线漂移、削顶/饱和、正模量；生成 QC 报告并登记证据（status=PASS/WARN/FAIL，逐项给出阈值与说明）',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        kind: { type: 'string', description: '技术类型：dsc / tensile / rheology / waxs / ftir / saxs / generic（决定阈值）' },
+        xColumn: { type: 'string', description: 'x 列' },
+        yColumn: { type: 'string', description: 'y 列' },
+        xName: { type: 'string', description: '报告中显示的 x 轴名（默认按技术类型）' },
+        yName: { type: 'string', description: '报告中显示的 y 轴名（默认 signal）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; kind?: string; xColumn?: string; yColumn?: string; xName?: string; yName?: string
+      }, exec) {
+        return analyze('pm_data_qc', 'qc', {
+          ...args,
+          xColumn: args.xColumn,
+          yColumn: args.yColumn,
+        }, exec, engine, series => ({
+          kind: args.kind ?? 'generic',
+          x: series.x,
+          y: series.y,
+          ...(args.xName === undefined ? {} : { xName: args.xName }),
+          ...(args.yName === undefined ? {} : { yName: args.yName }),
+        }), result => `QC ${String(result.status)}: ${String(result.summary)}`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_fastpath',
+      description: [
+        '六曲线快速通道：读一个 JSON manifest，批量跑 dsc/tensile/rheology/waxs/ftir/saxs/saxs_pro，写完整结果到磁盘，只回标量指标+QC（不回大数组），并可直接生成 HTML/MD 汇总报告。',
+        'manifest: {title?, curves:[{id, kind, path, x?, y?, args?}], report?:{generate?, title?, name?}}；path 相对 manifest 文件；args 用工具同名 camelCase（如 polymer/heatingRateCPerMin/sampleMassMg/heatFlowUnit、peakCenters、op/qUnit）。',
+        '每类曲线输出 metrics（DSC: Tg/Tcc/Tm/ΔHm/ΔHcc/Xc；拉伸: E/yield/UTS/εb/韧性；流变: 交点/η0/LVE/WLF；WAXS: Xc/峰位；FTIR: hbond/carbonyl；SAXS: Rg/Porod），QC PASS/WARN/FAIL，以及 curves/<id>.json 的完整路径与源文件 SHA-256。',
+        '单条曲线失败不会中断整批（status=PARTIAL）；先生成汇总，再按需读 curves/*.json，不要把整条曲线数组塞回上下文。',
+      ].join('\n'),
+      parameters: {
+        ...commonParameters(),
+        manifestPath: { type: 'string', required: true, description: '快通道 manifest JSON 路径' },
+        outputDir: { type: 'string', description: '输出目录（默认 manifest 同目录 fastpath-<timestamp>）' },
+        generateReport: { type: 'boolean', description: '是否自动生成 HTML/MD 汇总（默认 true）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        manifestPath: string; outputDir?: string; generateReport?: boolean
+      }, exec) {
+        const auth = authorize('pm_fastpath', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        try {
+          const root = sessionWorkspace(exec.agent)
+          const path = resolveDataPath(args.manifestPath, root)
+          const request: Record<string, unknown> = { manifestPath: path, workspaceRoot: root }
+          if (args.outputDir !== undefined) request.outputDir = resolveDataPath(args.outputDir, root)
+          if (args.generateReport !== undefined) request.generateReport = args.generateReport
+          const result = await runScience('fastpath' as ScienceTool, request, { signal: exec.signal })
+          if (args.record === false) return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
+          const qc = (result.qc ?? {}) as { PASS?: unknown; WARN?: unknown; FAIL?: unknown }
+          const recorded = await engine.recordAnalysis(args.projectId, {
+            tool: 'pm_fastpath',
+            result,
+            dataPath: path,
+            claimSupport: args.claimSupport ?? `快速通道 ${String(result.okCount)}/${String(result.curveCount)} 曲线；QC PASS ${String(qc.PASS ?? 0)} / WARN ${String(qc.WARN ?? 0)} / FAIL ${String(qc.FAIL ?? 0)}`,
+            ...(args.polarity === undefined ? {} : { polarity: args.polarity }),
+            ...(args.strength === undefined ? {} : { strength: args.strength }),
+            recordedBy: auth.actor,
+          })
+          return toToolJson({
+            ok: true,
+            data: { analysis: result, evidence: recorded.evidence, artifactPath: recorded.artifactPath, deduped: recorded.deduped },
+          })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_saxs_pro',
+      description: 'SAXS 扩展分析：op=peaks 峰位/间距 d=2π/q*/Scherrer 相干长度 Lc；op=porod Porod 常数/不变量/比表面 S/V；op=kratky Kratky 峰；并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        qColumn: { type: 'string', description: 'q 列' },
+        intensityColumn: { type: 'string', description: '强度列' },
+        op: { type: 'string', enum: ['peaks', 'porod', 'kratky'], required: true },
+        qUnit: { type: 'string', enum: ['nm^-1', 'A^-1'], description: 'q 单位（默认 nm^-1）' },
+        peakCenters: { type: 'array', items: { type: 'number' }, description: 'peaks 模式的可选峰位猜测（输入 q 单位）' },
+        fitRange: { type: 'array', items: { type: 'number' }, description: 'porod 拟合窗口 [低, 高] q' },
+        maxPeaks: { type: 'integer', description: 'peaks 模式最多峰数（默认 4）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; qColumn?: string; intensityColumn?: string; op: 'peaks' | 'porod' | 'kratky'
+        qUnit?: 'nm^-1' | 'A^-1'; peakCenters?: number[]; fitRange?: number[]; maxPeaks?: number
+      }, exec) {
+        const auth = authorize('pm_saxs_pro', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        try {
+          const root = sessionWorkspace(exec.agent)
+          const path = resolveDataPath(args.dataPath, root)
+          const dataset = await readCsvColumns(path, 5)
+          const index = (name: string): number => {
+            const found = dataset.columns.indexOf(name)
+            if (found < 0) throw new ScienceFailure('COLUMN_NOT_FOUND', `${path} has no column ${name}: ${dataset.columns.join(', ')}`)
+            return found
+          }
+          const qIndex = args.qColumn !== undefined ? index(args.qColumn) : (dataset.columns.includes('q') ? dataset.columns.indexOf('q') : 0)
+          const iIndex = args.intensityColumn !== undefined ? index(args.intensityColumn) : (dataset.columns.includes('intensity') ? dataset.columns.indexOf('intensity') : 1)
+          const q: number[] = []
+          const intensity: number[] = []
+          for (const row of dataset.rows) {
+            const qv = Number(row[qIndex])
+            const iv = Number(row[iIndex])
+            if (!Number.isFinite(qv) || !Number.isFinite(iv)) throw new ScienceFailure('INVALID_CELL', 'q/intensity column contains a non-numeric cell')
+            q.push(qv)
+            intensity.push(iv)
+          }
+          const request: Record<string, unknown> = {
+            q: q as unknown as number[],
+            intensity,
+            op: args.op,
+          }
+          if (args.qUnit !== undefined) request.qUnit = args.qUnit
+          if (args.peakCenters !== undefined) request.peakCenters = args.peakCenters
+          if (args.fitRange !== undefined) request.fitRange = args.fitRange
+          if (args.maxPeaks !== undefined) request.maxPeaks = args.maxPeaks
+          const result = await runScience('saxs_pro', request, { signal: exec.signal })
+          if (args.record === false) return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
+          const recorded = await engine.recordAnalysis(args.projectId, {
+            tool: 'pm_saxs_pro',
+            result,
+            dataPath: path,
+            claimSupport: args.claimSupport ?? `SAXS ${args.op}: ${JSON.stringify(args.op === 'peaks' ? result.peaks : args.op === 'porod' ? {
+              kp: result.porodConstantKp, sv: result.surfaceToVolumeNmInv,
+            } : { q: result.qPeakNmInv })}`,
+            ...(args.polarity === undefined ? {} : { polarity: args.polarity }),
+            ...(args.strength === undefined ? {} : { strength: args.strength }),
+            recordedBy: auth.actor,
+          })
+          return toToolJson({
+            ok: true,
+            data: { analysis: result, evidence: recorded.evidence, artifactPath: recorded.artifactPath, deduped: recorded.deduped },
+          })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
+      },
+    }))
+
+    scope.tools.register(defineTool({
       name: 'pm_literature_read',
       description: '读取工作区内的 PDF/TXT/MD 文献并返回文本与元数据（PDF 用 pypdf）',
       parameters: {

@@ -53,6 +53,14 @@ def validate_payload(payload: Any) -> list[str]:
     title = payload.get("title")
     if not isinstance(title, str) or not title.strip():
         problems.append("title is required")
+    kpis = payload.get("kpis")
+    if kpis is not None:
+        if not isinstance(kpis, list):
+            problems.append("kpis must be a list")
+        else:
+            for index, kpi in enumerate(kpis):
+                if not isinstance(kpi, dict) or not str(kpi.get("label", "")).strip():
+                    problems.append("kpis[%d].label is required" % index)
     sections = payload.get("sections")
     if not isinstance(sections, list) or not sections:
         problems.append("sections must be a non-empty list")
@@ -64,6 +72,26 @@ def validate_payload(payload: Any) -> list[str]:
         heading = section.get("heading")
         if not isinstance(heading, str) or not heading.strip():
             problems.append("sections[%d].heading is required" % index)
+        table = section.get("table")
+        if table:
+            if not isinstance(table, dict):
+                problems.append("sections[%d].table must be an object" % index)
+            else:
+                headers = table.get("headers")
+                rows = table.get("rows")
+                if not isinstance(headers, list) or not headers:
+                    problems.append("sections[%d].table.headers must be a non-empty list" % index)
+                elif not isinstance(rows, list):
+                    problems.append("sections[%d].table.rows must be a list" % index)
+                else:
+                    for r_index, row in enumerate(rows):
+                        if not isinstance(row, list):
+                            problems.append(
+                                "sections[%d].table.rows[%d] must be a list" % (index, r_index))
+                        elif len(row) != len(headers):
+                            problems.append(
+                                "sections[%d].table.rows[%d] has %d cells, headers has %d"
+                                % (index, r_index, len(row), len(headers)))
         figure = section.get("figure")
         if not figure:
             continue
@@ -86,6 +114,27 @@ def validate_payload(payload: Any) -> list[str]:
                     "sections[%d].figure.series[%d].points must be a list with at least 2 points"
                     % (index, s_index)
                 )
+                continue
+            for p_index, pair in enumerate(points):
+                if (not isinstance(pair, (list, tuple)) or len(pair) < 2
+                        or not all(isinstance(v, (int, float)) for v in pair[:2])):
+                    problems.append(
+                        "sections[%d].figure.series[%d].points[%d] must be [x, y] numbers"
+                        % (index, s_index, p_index))
+    for key in ("conclusions", "nextSteps"):
+        value = payload.get(key)
+        if value is not None and not isinstance(value, list):
+            problems.append("%s must be a list" % key)
+    artifacts = payload.get("artifacts")
+    if artifacts is not None:
+        if not isinstance(artifacts, list):
+            problems.append("artifacts must be a list")
+        else:
+            for index, artifact in enumerate(artifacts):
+                if (not isinstance(artifact, dict)
+                        or not str(artifact.get("name", "")).strip()
+                        or not str(artifact.get("path", "")).strip()):
+                    problems.append("artifacts[%d] must be {name, path}" % index)
     return problems
 
 
@@ -253,11 +302,11 @@ def render_markdown(payload: dict) -> str:
         for kpi in kpis:
             unit = f" {kpi['unit']}" if kpi.get("unit") else ""
             note = f"（{kpi['note']}）" if kpi.get("note") else ""
-            out.append(f"- **{kpi['label']}**：{kpi.get('value','')}{unit}{note}")
+            out.append(f"- **{kpi.get('label','')}**：{kpi.get('value','')}{unit}{note}")
         out.append("")
 
     for section in payload.get("sections", []):
-        out.append(f"## {section['heading']}")
+        out.append(f"## {section.get('heading','')}")
         out.append("")
         narrative = section.get("narrative")
         if narrative:
@@ -265,7 +314,7 @@ def render_markdown(payload: dict) -> str:
             out.append("")
         table = section.get("table")
         if table:
-            out.append(_md_table(table["headers"], table["rows"]))
+            out.append(_md_table(table.get("headers", []), table.get("rows", [])))
             out.append("")
         figure = section.get("figure")
         if figure:
@@ -366,7 +415,7 @@ def render_html(payload: dict) -> str:
         parts.append("<div class='kpis'>")
         for kpi in kpis:
             parts.append("<div class='kpi'>")
-            parts.append(f"<div class='label'>{esc(str(kpi['label']))}</div>")
+            parts.append(f"<div class='label'>{esc(str(kpi.get('label','')))}</div>")
             unit = f"<small>{esc(str(kpi['unit']))}</small>" if kpi.get("unit") else ""
             parts.append(f"<div class='value'>{esc(str(kpi.get('value','')))}{unit}</div>")
             if kpi.get("note"):
@@ -376,17 +425,17 @@ def render_html(payload: dict) -> str:
 
     for section in payload.get("sections", []):
         parts.append("<section class='card'>")
-        parts.append(f"<h2>{esc(str(section['heading']))}</h2>")
+        parts.append(f"<h2>{esc(str(section.get('heading','')))}</h2>")
         narrative = section.get("narrative")
         if narrative:
             parts.append(f"<div class='narrative'>{esc(str(narrative))}</div>")
         table = section.get("table")
         if table:
             parts.append("<table><thead><tr>")
-            for header in table["headers"]:
+            for header in table.get("headers", []):
                 parts.append(f"<th>{esc(str(header))}</th>")
             parts.append("</tr></thead><tbody>")
-            for row in table["rows"]:
+            for row in table.get("rows", []):
                 parts.append("<tr>")
                 for cell in row:
                     parts.append(f"<td>{esc('' if cell is None else str(cell))}</td>")
@@ -480,7 +529,7 @@ def main() -> None:
     payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     try:
         result = render_report(payload, sys.argv[2], sys.argv[3])
-    except (ValueError, OSError) as cause:
+    except (ValueError, OSError, KeyError, TypeError) as cause:
         print(json.dumps({"ok": False, "error": str(cause)}, ensure_ascii=False))
         raise SystemExit(1)
     print(json.dumps({"ok": True, **result}, ensure_ascii=False))

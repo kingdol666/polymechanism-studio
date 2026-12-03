@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { PmResearchEngine } from '../src/service.ts'
 import { registerWaxsProTools } from '../src/tools-waxspro.ts'
+import { REPORT_PAYLOAD_EXAMPLE, REPORT_PAYLOAD_SCHEMA, validateReportPayload } from '../src/report-payload.ts'
 
 interface RegisteredTool {
   readonly name: string
+  readonly description?: string
   execute(args: unknown, exec: unknown): Promise<unknown>
 }
 
@@ -157,5 +159,64 @@ describe('waxs pro pipeline tools', () => {
     }, execFor(root, 'polymer-reviewer')) as { ok: boolean; error?: { code?: string } }
     expect(result.ok).toBe(false)
     expect(result.error?.code).toBe('PERMISSION_DENIED')
+  })
+})
+
+describe('pm_analysis_report payload contract', () => {
+  it('accepts the published example and names the failing field', () => {
+    expect(validateReportPayload(REPORT_PAYLOAD_EXAMPLE)).toEqual([])
+
+    const topLevelHeaders = validateReportPayload({
+      title: 'x',
+      headers: ['峰', '2θ'],
+      rows: [['(101)', '11.6']],
+      sections: [],
+    })
+    expect(topLevelHeaders.join(' ')).toContain('sections')
+
+    const problems = validateReportPayload({
+      title: 'x',
+      sections: [{
+        heading: 'h',
+        table: { headers: ['a', 'b'], rows: [['1']] },
+        figure: { series: [{ name: 's', points: [[1, 2], [3]] }] },
+      }],
+    })
+    expect(problems.join(' ')).toContain('table.rows[0]')
+    expect(problems.join(' ')).toContain('points[1]')
+  })
+
+  it('publishes the schema and a minimal example in the tool description', async () => {
+    const root = await tempRoot()
+    const engine = PmResearchEngine.open(join(root, 'pm'))
+    const tools = register(engine)
+    const report = tools.get('pm_analysis_report')!
+    expect(report.description).toContain('REPORT_PAYLOAD_INVALID')
+    expect(report.description).toContain(JSON.stringify(REPORT_PAYLOAD_EXAMPLE))
+    expect(report.description).toContain(JSON.stringify(REPORT_PAYLOAD_SCHEMA))
+  })
+
+  it('returns code problems schema and example for a malformed payload', async () => {
+    const root = await tempRoot()
+    const engine = PmResearchEngine.open(join(root, 'pm'))
+    const tools = register(engine)
+    const report = tools.get('pm_analysis_report')!
+    const result = await report.execute({
+      payload: {
+        title: 'x',
+        headers: ['峰', '2θ'],
+        rows: [['(101)', '11.6']],
+        sections: [],
+      },
+      outputDir: 'reports/bad',
+    }, execFor(root, 'polymer-characterization')) as {
+      ok: boolean
+      error?: { code?: string; problems?: string[]; example?: unknown; schema?: unknown }
+    }
+    expect(result.ok).toBe(false)
+    expect(result.error?.code).toBe('REPORT_PAYLOAD_INVALID')
+    expect(result.error?.problems?.join(' ')).toContain('sections')
+    expect(result.error?.example).toEqual(REPORT_PAYLOAD_EXAMPLE)
+    expect(result.error?.schema).toEqual(REPORT_PAYLOAD_SCHEMA)
   })
 })

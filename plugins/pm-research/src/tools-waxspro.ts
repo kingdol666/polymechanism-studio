@@ -7,6 +7,11 @@ import type { PmResearchEngine } from './service.ts'
 import { actingPreset, canUseTool, type PresetResolver } from './permissions.ts'
 import { renderJson as render, toToolJson } from './tool-json.ts'
 import {
+  REPORT_PAYLOAD_EXAMPLE,
+  REPORT_PAYLOAD_SCHEMA,
+  validateReportPayload,
+} from './report-payload.ts'
+import {
   readCsvSeries,
   resolveDataPath,
   runScience,
@@ -198,11 +203,13 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
     scope.tools.register(defineTool({
       name: 'pm_analysis_report',
       description: [
-        '把分析结果渲染为人类可读的 HTML + Markdown 双报告（自包含单文件 HTML，含 KPI 卡片、内嵌 SVG 图表、表格、过程说明、结论与下一步）。',
-        'payload 为结构化报告对象：{title, subtitle?, date?, kpis:[{label,value,unit?,note?}], sections:[{heading, narrative, table?, figure?}], conclusions:[…], nextSteps?[…], artifacts?:[{name,path}]}。',
-        'figure.series 每项 {name, points:[[x,y],…], dash?}；输出写入 outputDir（相对工作区围栏）下的 <name>.md 与 <name>.html。',
-        'WAXS/SAXS/FTIR 等任何分析完成后都应调用本工具生成面向人类的讲解报告。',
-      ].join(''),
+        '把分析结果渲染为人类可读的 HTML + Markdown 双报告（自包含单文件 HTML，含 KPI 卡片、内嵌 SVG 图表、表格、结论与下一步）。',
+        'payload 必须是下面 schema 规定的对象；不合规时不渲染，直接返回 error.code=REPORT_PAYLOAD_INVALID 并回传 schema 与最小示例。',
+        `payload schema: ${JSON.stringify(REPORT_PAYLOAD_SCHEMA)}`,
+        `minimal working example: ${JSON.stringify(REPORT_PAYLOAD_EXAMPLE)}`,
+        '大数组（单条曲线 >1000 点）先写 JSON 文件，用 payloadPath 传入（文件内容就是 payload 对象本身，不要包一层）。',
+        '输出写入 outputDir（相对工作区围栏）下的 <name>.md 与 <name>.html；任何分析完成后都应调用本工具生成面向人类的讲解报告。',
+      ].join('\n'),
       parameters: {
         payloadPath: { type: 'string', description: '报告 payload 的 JSON 文件路径（与 payload 二选一）' },
         payload: { type: 'object', additionalProperties: true, description: '报告 payload 对象（与 payloadPath 二选一）' },
@@ -225,10 +232,45 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
           let payload = args.payload
           if (payload === undefined) {
             if (args.payloadPath === undefined) {
-              return toToolJson({ ok: false, error: { code: 'INVALID_ARGS', message: 'payload or payloadPath is required' } })
+              return toToolJson({
+                ok: false,
+                error: {
+                  code: 'INVALID_ARGS',
+                  message: 'payload 或 payloadPath 必须提供一个',
+                  schema: REPORT_PAYLOAD_SCHEMA,
+                  example: REPORT_PAYLOAD_EXAMPLE,
+                },
+              })
             }
             const { readFile } = await import('node:fs/promises')
-            payload = JSON.parse(await readFile(resolveDataPath(args.payloadPath, root), 'utf8')) as Record<string, unknown>
+            const text = await readFile(resolveDataPath(args.payloadPath, root), 'utf8')
+            try {
+              payload = JSON.parse(text) as Record<string, unknown>
+            } catch (cause) {
+              return toToolJson({
+                ok: false,
+                error: {
+                  code: 'REPORT_PAYLOAD_UNREADABLE',
+                  message: `payloadPath 不是合法 JSON：${cause instanceof Error ? cause.message : String(cause)}`,
+                  schema: REPORT_PAYLOAD_SCHEMA,
+                  example: REPORT_PAYLOAD_EXAMPLE,
+                },
+              })
+            }
+          }
+          const problems = validateReportPayload(payload)
+          if (problems.length > 0) {
+            return toToolJson({
+              ok: false,
+              error: {
+                code: 'REPORT_PAYLOAD_INVALID',
+                message: `报告 payload 不合规：${problems.join('；')}`,
+                problems,
+                schema: REPORT_PAYLOAD_SCHEMA,
+                example: REPORT_PAYLOAD_EXAMPLE,
+                hint: '按 example 的结构重写 payload；表格必须是 {headers, rows}，曲线点必须是 [[x,y],…] 且至少 2 点。',
+              },
+            })
           }
           const outDir = resolveDataPath(args.outputDir, root)
           await mkdir(outDir, { recursive: true })

@@ -295,12 +295,37 @@ def _metrics(y, prediction, weights, k):
     }
 
 
+def _predict_row(form, params, values):
+    """Evaluate a fitted model at one factor vector (for out-of-sample LOO)."""
+    x = [float(value) for value in values]
+    if form == "linear":
+        return params["a"] + sum(params["b%d" % (i + 1)] * value
+                                 for i, value in enumerate(x))
+    if form == "interaction":
+        total = params["a"] + sum(params["b%d" % (i + 1)] * value
+                                  for i, value in enumerate(x))
+        for i in range(len(x)):
+            for j in range(i + 1, len(x)):
+                total += params["b%d_%d" % (i + 1, j + 1)] * x[i] * x[j]
+        return total
+    if form == "quadratic":
+        return params["a"] + params["b1"] * x[0] + params["b2"] * x[0] * x[0]
+    if form == "log":
+        return params["a"] + params["b1"] * math.log(x[0])
+    if form == "power":
+        return params["A"] * x[0] ** params["p"]
+    if form == "exp_saturation":
+        return params["a"] * (1.0 - math.exp(-params["k"] * x[0]))
+    if form == "exp_decay":
+        return params["a"] + params["b"] * math.exp(-params["k"] * x[0])
+    if form == "arrhenius":
+        return params["A"] * math.exp(-params["Ea_kJmol"] * 1000.0 / (R_GAS * x[0]))
+    raise ValueError("unsupported form for prediction: %s" % form)
+
+
 def _loo_rmse(form, factor_arrays, y, weights, k, max_rows):
     n = len(y)
     if n > max_rows or n <= k + 1:
-        return None
-    full_fit = _fit(form, factor_arrays, y, weights)
-    if full_fit is None or "error" in full_fit:
         return None
     errors = []
     for leave in range(n):
@@ -310,7 +335,9 @@ def _loo_rmse(form, factor_arrays, y, weights, k, max_rows):
         fit = _fit(form, sliced, y[mask], weights[mask])
         if fit is None or "error" in fit:
             continue
-        errors.append(abs(float(full_fit["prediction"][leave]) - float(y[leave])))
+        held_out = [float(values[leave]) for values in factor_arrays]
+        prediction = _predict_row(form, fit["params"], held_out)
+        errors.append(abs(prediction - float(y[leave])))
     return float(np.sqrt(np.mean(np.square(errors)))) if errors else None
 
 

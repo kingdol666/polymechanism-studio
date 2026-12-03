@@ -177,10 +177,87 @@ pm_mechanism_screen
   returns: { analysis:{ranking,best,survivors,eliminated,hypotheses,coverage,
              discriminators,nextExperiments,gaps}, evidence, artifactPath }
 
+pm_dsc_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 工作区 CSV（温度 °C, 热流 mW）
+                temperatureColumn?:string, heatFlowColumn?:string,
+                polymer?:string,                                     // ΔHm0 查表键：pe/pp/pet/pla/pva/pa6/pcl/pvdf/...
+                deltaH0Jg?:number,                                    // 覆盖 100% 结晶熔融焓
+                endothermSign?:number,                                // -1 吸热向下（默认）/ +1 向上
+                heatingRateCPerMin?:number, sampleMassMg?:number,     // 换算 J/g 必需
+                heatFlowUnit?:'mW'|'mW/mg'|'W/g',                    // mW/mg 与 W/g 需 sampleMassMg
+                tgRangeC?:[number,number] }
+  // 迭代多项式基线 → 熔融峰面积/速率/质量得 ΔHm；Tg 取台阶中点；冷结晶峰一并输出。
+  returns: { analysis:{transitions,melting,glassTransition,deltaHmJg,deltaHm0Jg,
+             crystallinityPercent,conversion,quality}, evidence, artifactPath }
+
+pm_tensile_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 工作区 CSV（工程应变, 工程应力 MPa）
+                strainColumn?:string, stressColumn?:string,
+                elasticWindow?:[number,number], yieldOffset?:number }
+  // 最强线性窗模量 + 0.2% 偏置屈服 + UTS/断裂伸长/韧性 + Hollomon 硬化指数。
+  returns: { analysis:{modulusMpa,modulusFit,yieldStrengthMpa,yieldStrain,utsMpa,
+             strainAtUts,breakStressMpa,breakStrain,elongationPercent,toughnessMJm3,
+             hardening,quality}, evidence, artifactPath }
+
+pm_rheology_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 工作区 CSV
+                omegaColumn?:string,                                 // rad/s；应变扫描省略
+                storageColumn:{type:'string',required:true},         // G′ Pa
+                lossColumn?:string,                                  // G″ Pa（频率扫描必需）
+                strainColumn?:string,                                // %（应变扫描必需）
+                temperatureColumn?:string, referenceTemperatureC?:number }
+  // 频率扫描：终端斜率/交点/Cross η0；应变扫描：LVE 上限；多温度：TTS+WLF。
+  returns: { analysis:{mode,terminal,crossover,etaStarAtLowestRadS,crossModel,
+             strainSweep?,tts?{referenceC,shiftFactors,wlf}}, evidence, artifactPath }
+
+pm_saxs_pro
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 工作区 CSV（q, intensity）
+                qColumn?:string, intensityColumn?:string,
+                op:{type:'string',enum:['peaks','porod','kratky'],required:true},
+                qUnit?:{type:'string',enum:['nm^-1','A^-1']},
+                peakCenters?:number[], fitRange?:[number,number], maxPeaks?:number }
+  // peaks：q*/d=2π/q*/Scherrer Lc=2πK/Δq；porod：Kp/不变量 Q/比表面 S/V=πKp/Q；kratky：q²I 峰。
+  returns: { analysis:{peaks?,peakCount,porodConstantKp?,invariantQ?,
+             surfaceToVolumeNmInv?,qPeakNmInv?,quality}, evidence, artifactPath }
+
+pm_import_instrument
+  parameters: { projectId?:string,
+                dataPath:{type:'string',required:true},              // 仪器原始导出，只读
+                kind?:'auto'|'netzsch_dsc'|'ta_dsc'|'zwick_tensile'|'instron_tensile'|'ftir_csv'|'saxs_csv'|'generic_csv',
+                gaugeLengthMm?:number, areaMm2?:number,              // 力/位移拉伸导出必需，拒绝猜截面
+                sampleMassMg?:number,                                // 记录到 provenance，并用于 mW/mg 归一
+                xColumn?:string, yColumn?:string,
+                outputDir:{type:'string',required:true}, name?:string }
+  // 嗅探编码/分隔符/表头，转换到 tidy CSV；热流单位原样保留（不静默换算）。
+  returns: { status, format, tidyPath, provenancePath, rows, columns, preview,
+             qc:{status,checks,stats}, warnings,
+             provenance:{sourceSha256,encoding,delimiter,mapping,units,conversion,suggestedArgs} }
+
+pm_data_qc
+  parameters: { projectId?:string, dataPath:{required:true},
+                kind?:'dsc'|'tensile'|'rheology'|'waxs'|'ftir'|'saxs'|'generic',
+                xColumn?:string, yColumn?:string, xName?:string, yName?:string }
+  // 采样步长/间隙/重复点、单调性、单位范围、SNR、基线漂移、削顶、正模量。
+  returns: { analysis:{status:'PASS'|'WARN'|'FAIL',summary,
+             checks:[{name,status,value,threshold,message}],stats}, evidence, artifactPath }
+
+pm_fastpath
+  parameters: { projectId?:string, manifestPath:{required:true},
+                outputDir?:string, generateReport?:boolean }
+  // manifest.curves[] = {id, kind:'dsc'|'tensile'|'rheology'|'waxs'|'ftir'|'saxs'|'saxs_pro',
+  //                      path, x?, y?, args?}；path 相对 manifest；args 用工具同名 camelCase。
+  // 一次调用批量分析；完整结果写 curves/<id>.json，返回值只有标量指标+QC。
+  returns: { analysis:{status,curveCount,okCount,failedCount,qc:{PASS,WARN,FAIL},
+             curves:[{id,kind,qc,metrics,headline,fullResultPath,sourceSha256}],
+             report?{htmlPath,markdownPath},summaryPath}, evidence, artifactPath }
+
 pm_experiment_plan
   parameters: { factors:[{name, levels:[...], unit?}], response:{name, effectSize, sigma, unit?},
-                alpha?:number, power?:number, replicates?:number, blocking?:string[], seed?:number }
-  // 全因子矩阵 + 每组样本量（正态近似功效公式）+ 随机化顺序 + block 提示
+                alpha?:number, power?:number, replicates?:number, blocking?:string[], seed?:number }  // 全因子矩阵 + 每组样本量（正态近似功效公式）+ 随机化顺序 + block 提示
   returns: { cells, sampleSize:{nPerCell, recommended, standardizedEffect}, totalRuns,
              designMatrixPreview[], randomization:{seed, orderPreview[]}, blocking, warnings[] }
   // 这是设计计划，不是实验数据；不得当作测量证据
@@ -407,6 +484,13 @@ interface PmScience   { caeRun(i); caeStudy(i); opticsAnalyze(i); characterizati
 | pm_waxs_analyze | ✓ | — | ✓ | — | — | — |
 | pm_ftir_analyze | ✓ | — | ✓ | — | — | — |
 | pm_saxs_analyze | ✓ | — | ✓ | — | — | — |
+| pm_saxs_pro | ✓ | ✓ | ✓ | — | — | — |
+| pm_dsc_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_tensile_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_rheology_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_import_instrument | ✓ | ✓ | ✓ | — | — | — |
+| pm_data_qc | ✓ | ✓ | ✓ | — | — | ✓ |
+| pm_fastpath | ✓ | ✓ | ✓ | — | — | — |
 | pm_hermans_analyze | ✓ | ✓ | ✓ | — | — | — |
 | pm_model_fit | ✓ | ✓ | — | ✓ | — | — |
 | pm_mechanism_screen | ✓ | ✓ | — | ✓ | — | — |

@@ -152,14 +152,25 @@ def fetch_json_adaptive(url):
     """Fetch JSON through the configured proxy, falling back to direct egress.
 
     OpenAlex/Unpaywall rate-limit or block one egress IP while the other still
-    works; a 429/403 is a transport problem, not a data problem.
+    works; a 429/403 is a transport problem, not a data problem. A 429 also
+    gets one short, bounded retry (the public APIs usually clear within a
+    second); a persistent limit still surfaces as an honest error.
     """
-    try:
-        return fetch_json(url)
-    except urllib.error.HTTPError as cause:
-        if cause.code not in (403, 429):
-            raise
-        return fetch_json(url, direct=not bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")))
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            return fetch_json(url)
+        except urllib.error.HTTPError as cause:
+            if cause.code not in (403, 429):
+                raise
+            if attempts == 1 and cause.code == 429:
+                time.sleep(1.5)
+                continue
+            return fetch_json(
+                url,
+                direct=not bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")),
+            )
 
 
 def safe_join(base_dir, name):

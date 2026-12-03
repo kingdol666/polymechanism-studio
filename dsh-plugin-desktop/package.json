@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-desktop",
-  "version": "2.5.4",
+  "version": "2.6.0",
   "description": "PolyMechanism Studio: an AI research desktop composed as a DeepSeek Harness Cordis plugin (forked from DSH Desktop)",
   "desktopName": "dsh-desktop.desktop",
   "license": "MIT",
@@ -140,6 +140,7 @@
     "verify:profile": "node scripts/verify-profile-boot.mjs",
     "verify:literature": "node scripts/verify-literature-plugins.mjs",
     "verify:research": "node scripts/verify-research-tools.mjs",
+    "verify:golden": "node scripts/verify-golden.mjs",
     "verify:agent-team": "node scripts/verify-agent-team.mjs",
     "verify:licenses": "node scripts/verify-licenses.mjs",
     "verify:operations": "node scripts/verify-operation-reliability.mjs",

@@ -32,8 +32,13 @@ from pm_science.tg_blend import fox_flory_fit, gordon_taylor  # noqa: E402
 from pm_science.viscoelastic import rouse_spectrum, shift_factors  # noqa: E402
 from pm_science.waxs import waxs_crystallinity  # noqa: E402
 from pm_science.waxs_pro import air_remove, orientation_hermans, peak_fit_pro  # noqa: E402
-from pm_science.report import render_report  # noqa: E402
+from pm_science.report import render_report, validate_payload  # noqa: E402
 from pm_science.mechanism_screen import screen as mechanism_screen  # noqa: E402
+from pm_science.dsc import dsc_analyze  # noqa: E402
+from pm_science.tensile import tensile_analyze  # noqa: E402
+from pm_science.rheology import rheology_analyze  # noqa: E402
+from pm_science.saxs_pro import saxs_kratky, saxs_peaks, saxs_porod  # noqa: E402
+from pm_science.qc import qc_series  # noqa: E402
 
 
 def check(results: dict[str, bool]) -> int:
@@ -152,6 +157,128 @@ def main() -> int:
             and "selftest 报告" in html_text
             and "# selftest 报告" in md_text
             and "结论" in html_text
+        )
+    # 1d) The payload validator must reject the mistakes the in-app agent made
+    # in real sessions (top-level headers/rows, ragged tables, bad chart points)
+    # with a path that names the actual field.
+    checks["report_payload_validation"] = (
+        validate_payload(report_payload) == []
+        and any("sections" in p for p in validate_payload({"title": "x"}))
+        and any(
+            "table.rows" in p
+            for p in validate_payload({
+                "title": "x",
+                "sections": [{"heading": "h", "table": {"headers": ["a", "b"], "rows": [["1"]]}}],
+            })
+        )
+        and any(
+            "points" in p
+            for p in validate_payload({
+                "title": "x",
+                "sections": [{"heading": "h", "figure": {"series": [{"name": "s", "points": [[1, 2], [3]]}]}}],
+            })
+        )
+    )
+
+    # 1e) QC gate: a clean DSC-shaped curve passes; shuffled order, NaN and a
+    # wrong unit range are flagged with named checks (these block publication).
+    qc_x = np.linspace(0.0, 250.0, 500)
+    qc_y = 5.0 * np.exp(-((qc_x - 100.0) / 25.0) ** 2) + 0.02 * np.sin(qc_x / 3.0)
+    clean = qc_series("dsc", qc_x, qc_y)
+    checks["qc_gate_clean_pass"] = clean["status"] == "PASS"
+    bad_x = qc_x.copy()
+    bad_x[50], bad_x[60] = bad_x[60], bad_x[50]
+    bad_y = qc_y.copy()
+    bad_y[10] = np.nan
+    bad = qc_series("dsc", bad_x, bad_y)
+    checks["qc_gate_flags_bad_curve"] = (
+        bad["status"] in ("WARN", "FAIL")
+        and any(c["name"] == "monotonic" and c["status"] != "PASS" for c in bad["checks"])
+        and any(c["name"] == "finite" and c["status"] != "PASS" for c in bad["checks"])
+    )
+    wrong_unit = qc_series("dsc", qc_x * 20.0, qc_y)
+    checks["qc_gate_flags_unit_range"] = (
+        wrong_unit["status"] == "FAIL"
+        and any(c["name"] == "range" and c["status"] == "FAIL" for c in wrong_unit["checks"])
+    )
+
+    # 1f) Instrument importers: vendor quirks (decimal commas, multiple DSC
+    # segments, Polish testXpert headers, W/g units, Å⁻¹ q) must land in a
+    # tidy CSV with a provenance sidecar that a report can cite.
+    from pm_science.importers import import_instrument
+
+    with tempfile.TemporaryDirectory() as import_dir:
+        src = Path(import_dir) / "src"
+        out = Path(import_dir) / "out"
+        src.mkdir()
+        netzsch = ["##Temp./°C\t\"First heating; DSC/(mW/mg)\"\t\"Second heating; DSC/(mW/mg)\""]
+        for index in range(80):
+            temp = -40.0 + index * 0.5
+            netzsch.append(
+                f"{temp:.5f}".replace(".", ",")
+                + "\t" + f"{0.01 * temp:.6g}".replace(".", ",")
+                + "\t" + f"{0.02 * temp:.6g}".replace(".", ","))
+        (src / "DSC_demo.txt").write_text("\n".join(netzsch) + "\n", encoding="latin-1")
+        dsc_import = import_instrument(src / "DSC_demo.txt", output_dir=out)
+        checks["import_netzsch_dsc"] = (
+            dsc_import["format"] == "netzsch_dsc"
+            and dsc_import["rows"] == 80
+            and dsc_import["columns"] == ["temperature_C", "heat_flow_mW_per_mg"]
+            and dsc_import["provenance"]["suggestedArgs"]["heatFlowUnit"] == "mW/mg"
+            and abs(dsc_import["preview"][0][1] - (0.02 * -40.0)) < 1e-9
+            and len(dsc_import["provenance"]["sourceSha256"]) == 64
+        )
+
+        zwick = [
+            "$C:\\ProgramData\\Zwick\\testXpert III\\data\\PLA.zs2",
+            "Odległość uchwytów przy pozycji startowej 70 mm",
+            "$",
+            "          Wydłużenie;    Siła standardowa",
+        ]
+        for index in range(40):
+            zwick.append(f"  {index * 0.1:.6f}e+00;  {6.4 + index * 2.0:.6f}e+00")
+        (src / "TT_demo.txt").write_bytes(("\n".join(zwick) + "\n").encode("cp1250"))
+        tt_import = import_instrument(
+            src / "TT_demo.txt", output_dir=out, gauge_length_mm=70.0, area_mm2=40.0)
+        checks["import_zwick_tensile"] = (
+            tt_import["format"] == "zwick_tensile"
+            and tt_import["columns"] == ["strain", "stress_MPa"]
+            and abs(tt_import["preview"][1][0] - 0.1 / 70.0) < 1e-9
+            and abs(tt_import["preview"][1][1] - 8.4 / 40.0) < 1e-9
+            and tt_import["provenance"]["conversion"]["strainFormula"].startswith("elongation_mm")
+        )
+
+        ta = ["Temperature (°C),Heat Flow (W/g)"]
+        for index in range(60):
+            ta.append(f"{25.0 + index:.3f},{0.1 + index * 0.001:.6f}")
+        (src / "TA_demo.csv").write_text("\n".join(ta) + "\n", encoding="utf-8")
+        ta_import = import_instrument(src / "TA_demo.csv", output_dir=out)
+        checks["import_ta_dsc"] = (
+            ta_import["format"] == "ta_dsc"
+            and ta_import["provenance"]["suggestedArgs"]["heatFlowUnit"] == "W/g"
+        )
+
+        instron = ["Instron 5967", "Extension (mm)\tLoad (N)"]
+        for index in range(40):
+            instron.append(f"{index * 0.1:.4f}\t{6.4 + index * 2.0:.4f}")
+        (src / "IN_demo.txt").write_text("\n".join(instron) + "\n", encoding="utf-8")
+        in_import = import_instrument(
+            src / "IN_demo.txt", output_dir=out, gauge_length_mm=50.0, area_mm2=20.0)
+        checks["import_instron_tensile"] = (
+            in_import["format"] == "instron_tensile"
+            and abs(in_import["preview"][1][0] - 0.1 / 50.0) < 1e-9
+            and abs(in_import["preview"][1][1] - 8.4 / 20.0) < 1e-9
+        )
+
+        saxs = ["q (A^-1),Intensity"]
+        for index in range(40):
+            saxs.append(f"{0.01 + index * 0.001:.5f},{100.0 + index:.3f}")
+        (src / "SAXS_demo.csv").write_text("\n".join(saxs) + "\n", encoding="utf-8")
+        saxs_import = import_instrument(src / "SAXS_demo.csv", output_dir=out)
+        checks["import_saxs_csv"] = (
+            saxs_import["format"] == "saxs_csv"
+            and saxs_import["columns"] == ["q_nm^-1", "intensity"]
+            and abs(saxs_import["preview"][0][0] - 0.1) < 1e-9
         )
 
     # 2) FTIR: synth peaks incl. O-H band; expect hbondIndex > carbonylIndex=0.
@@ -411,6 +538,266 @@ def main() -> int:
         and any("prediction modulus" in reason
                 for reason in contradiction_result["eliminated"][0]["reasons"])
     )
+    # LOO must predict the held-out row from a model refitted without it. A
+    # misspecified (linear) fit to a curved response exposes the difference:
+    # in-sample residual RMSE stays low, true out-of-sample LOO does not.
+    curvature = {
+        "columns": ["x", "y"],
+        "rows": [[float(x), float(x + 0.5 * x * x)] for x in range(1, 9)],
+        "hypotheses": [{
+            "id": "HL",
+            "name": "linear misspecification probe",
+            "rationale": "checks that LOO is computed out of sample",
+            "terms": [{"response": "y", "form": "linear", "factors": ["x"]}],
+        }],
+    }
+    curvature_term = mechanism_screen(curvature)["hypotheses"][0]["terms"][0]
+    checks["mechanism_screen_loo_is_out_of_sample"] = (
+        isinstance(curvature_term.get("looRmse"), float)
+        and curvature_term["looRmse"] > 1.3 * curvature_term["rmse"]
+    )
+
+    # 22) DSC: synthetic step (Tg) plus Gaussian endotherm with a known area;
+    # the chain must recover Tg, Tm, ΔHm and crystallinity from the area.
+    dsc_x = np.linspace(20.0, 220.0, 400)
+    step = 0.3 / (1.0 + np.exp(-(dsc_x - 80.0) / 6.0))
+    peak_sigma, peak_height = 3.5, 8.0
+    dsc_rng = np.random.default_rng(7)
+    dsc_y = -1.0 * (
+        -0.01 * (dsc_x - 120.0)
+        + step
+        + peak_height * np.exp(-((dsc_x - 165.0) ** 2) / (2.0 * peak_sigma ** 2))
+    )
+    dsc_y = dsc_y + dsc_rng.normal(0.0, 0.01, dsc_x.size)
+    dsc = dsc_analyze(dsc_x, dsc_y, polymer="pla", heating_rate_c_per_min=10.0, sample_mass_mg=5.0)
+    expected_delta_h = peak_height * peak_sigma * math.sqrt(2.0 * math.pi) / (10.0 / 60.0) / 5.0
+    checks["dsc_recovers_tg"] = (
+        dsc["glassTransition"] is not None
+        and abs(dsc["glassTransition"]["midpoint_c"] - 80.0) < 5.0
+    )
+    checks["dsc_recovers_tm"] = (
+        dsc["melting"] is not None and abs(dsc["melting"]["peak_c"] - 165.0) < 3.0
+    )
+    checks["dsc_recovers_enthalpy"] = (
+        dsc["deltaHmJg"] is not None
+        and abs(dsc["deltaHmJg"] - expected_delta_h) / expected_delta_h < 0.10
+    )
+    checks["dsc_recovers_crystallinity"] = (
+        dsc["crystallinityPercent"] is not None
+        and abs(dsc["crystallinityPercent"] - 100.0 * expected_delta_h / 93.6) < 10.0
+    )
+    # 22b) Cold crystallization must be detected and subtracted from Xc: the
+    # same scan plus a Tcc exotherm leaves ΔHm unchanged but lowers Xc by ΔHcc.
+    # Under endothermSign=-1 an exotherm is a POSITIVE raw bump (raw signal up).
+    cc_temperature = 105.0
+    cc_sigma, cc_height = 2.5, 6.0
+    dsc_cc_y = dsc_y + cc_height * np.exp(-((dsc_x - cc_temperature) ** 2) / (2.0 * cc_sigma ** 2))
+    dsc_cc = dsc_analyze(
+        dsc_x, dsc_cc_y, polymer="pla",
+        heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        tg_range_c=(40.0, 90.0),
+    )
+    expected_cc = cc_height * cc_sigma * math.sqrt(2.0 * math.pi) / (10.0 / 60.0) / 5.0
+    checks["dsc_subtracts_cold_crystallization"] = (
+        dsc_cc["coldCrystallization"] is not None
+        and abs(dsc_cc["coldCrystallization"]["peak_c"] - cc_temperature) < 4.0
+        and dsc_cc["deltaHccJg"] is not None
+        and abs(dsc_cc["deltaHccJg"] - expected_cc) / expected_cc < 0.1
+        and dsc_cc["crystallinityPercent"] is not None
+        and abs(dsc_cc["crystallinityPercent"]
+                - 100.0 * (dsc_cc["deltaHmJg"] - dsc_cc["deltaHccJg"]) / 93.6) < 1e-9
+    )
+
+    # 22c) Broad cold-crystallisation hump (sigma 6 C): the integration window
+    # must cover the wide tail and still recover ΔHcc within 10%. This is the
+    # synthetic companion to the 22-sample paper regression (Xc median
+    # 2.93 -> 1.86 pp after lowering the edge fraction to 0.8 % of height).
+    broad_temperature, broad_sigma, broad_height = 112.0, 6.0, 4.0
+    broad_y = dsc_y + broad_height * np.exp(
+        -((dsc_x - broad_temperature) ** 2) / (2.0 * broad_sigma ** 2))
+    dsc_broad = dsc_analyze(
+        dsc_x, broad_y, polymer="pla",
+        heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        tg_range_c=(40.0, 90.0),
+    )
+    expected_broad = (broad_height * broad_sigma * math.sqrt(2.0 * math.pi)
+                      / (10.0 / 60.0) / 5.0)
+    checks["dsc_broad_cold_peak"] = (
+        dsc_broad["coldCrystallization"] is not None
+        and dsc_broad["deltaHccJg"] is not None
+        and abs(dsc_broad["deltaHccJg"] - expected_broad) / expected_broad < 0.10
+        and (dsc_broad["coldCrystallization"]["endset_c"]
+             - dsc_broad["coldCrystallization"]["onset_c"]) > 30.0
+    )
+
+    # 22d) Vendor heat-flow units: mW/mg and W/g must normalise to the same
+    # mW scan and give the same enthalpy when the mass is supplied.
+    per_mg = dsc_analyze(
+        dsc_x, dsc_y / 5.0, polymer="pla", heating_rate_c_per_min=10.0,
+        sample_mass_mg=5.0, tg_range_c=(40.0, 90.0), heat_flow_unit="mW/mg",
+    )
+    w_per_g = dsc_analyze(
+        dsc_x, dsc_y / 5.0, polymer="pla", heating_rate_c_per_min=10.0,
+        sample_mass_mg=5.0, tg_range_c=(40.0, 90.0), heat_flow_unit="W/g",
+    )
+    checks["dsc_heat_flow_unit"] = (
+        per_mg["deltaHmJg"] is not None
+        and abs(per_mg["deltaHmJg"] - dsc["deltaHmJg"]) / dsc["deltaHmJg"] < 1e-9
+        and abs(w_per_g["deltaHmJg"] - dsc["deltaHmJg"]) / dsc["deltaHmJg"] < 1e-9
+        and per_mg["conversion"]["normalizedToMW"] is True
+    )
+
+    # 23) Tensile: E=3000 MPa elastic branch, yield near 60 MPa, hardening to
+    # UTS near 70 MPa at 0.4 strain, break at 0.5. Recover modulus/UTS/break.
+    t_strain = np.linspace(0.0, 0.5, 500)
+    t_elastic = 3000.0 * t_strain
+    t_plastic = 60.0 + 10.0 * np.clip((t_strain - 0.02) / 0.38, 0.0, 1.0)
+    t_stress = np.where(t_strain <= 0.02, t_elastic, t_plastic)
+    t_stress = np.where(t_strain > 0.4, 70.0 - 20.0 * (t_strain - 0.4) / 0.1, t_stress)
+    tensile = tensile_analyze(t_strain, t_stress)
+    checks["tensile_recovers_modulus_and_strength"] = (
+        abs(tensile["modulusMpa"] - 3000.0) / 3000.0 < 0.05
+        and abs(tensile["utsMpa"] - 70.0) < 2.0
+        and abs(tensile["yieldStrengthMpa"] - 60.0) < 3.0
+        and abs(tensile["elongationPercent"] - 50.0) < 5.0
+        and tensile["toughnessMJm3"] > 0
+    )
+
+    # 24) Rheology: Maxwell-like G′,G″ with η0 = G0·τ through the Cross fit plus
+    # a strain sweep with a known 1 % LVE limit.
+    r_omega = np.logspace(-2, 2, 60)
+    g0, tau = 1000.0, 1.0
+    wt = r_omega * tau
+    r_storage = g0 * wt ** 2 / (1.0 + wt ** 2)
+    r_loss = g0 * wt / (1.0 + wt ** 2)
+    freq = rheology_analyze(omega=r_omega, storage=r_storage, loss=r_loss)
+    r_strain = np.array([0.1, 0.3, 1.0, 3.0, 10.0, 30.0])
+    s_storage = np.array([1e6, 1e6, 1e6, 0.8e6, 0.4e6, 0.1e6])
+    sweep = rheology_analyze(storage=s_storage, loss=None, strain=r_strain)
+    checks["rheology_recovers_crossover_eta0_and_lve"] = (
+        freq["crossover"] is not None
+        and abs(freq["crossover"]["omegaRadS"] - 1.0) / 1.0 < 0.05
+        and abs(freq["crossModel"]["eta0PaS"] - g0 * tau) / (g0 * tau) < 0.08
+        and 0.8 < freq["crossModel"]["m"] < 1.5
+        and freq["terminal"]["storageSlope"] > 1.2
+        and sweep["strainSweep"]["lveLimitPercent"] is not None
+        and abs(sweep["strainSweep"]["lveLimitPercent"] - 3.0) < 1e-9
+    )
+    # TTS: WLF-consistent shifts reconstructed from a synthetic master curve.
+    temps = np.array([155.0, 160.0, 165.0, 170.0])
+    tref = 160.0
+    c1_true, c2_true = 8.0, 60.0
+    log_shifts = {
+        t: -c1_true * (t - tref) / (c2_true + (t - tref))
+        for t in temps
+    }
+    w_all, g_all, t_all = [], [], []
+    for t in temps:
+        shift = 10.0 ** log_shifts[t]
+        # Measured sweep stays on the instrument's ω axis; the temperature
+        # moves the response along it (master curve evaluated at ω·aT).
+        w_shifted = r_omega * shift
+        wt_s = w_shifted * 0.5
+        g_curve = 900.0 * wt_s ** 2 / (1.0 + wt_s ** 2)
+        w_all.append(r_omega)
+        g_all.append(g_curve)
+        t_all.append(np.full(r_omega.size, t))
+    tts = rheology_analyze(
+        omega=np.concatenate(w_all),
+        storage=np.concatenate(g_all),
+        loss=np.concatenate([g / 1.2 for g in g_all]),
+        temperature=np.concatenate(t_all),
+        reference_temperature_c=tref,
+    )
+    recovered = {row["temperatureC"]: row["log10aT"] for row in tts["tts"]["shiftFactors"]}
+    shift_ok = all(abs(recovered[t] - log_shifts[t]) < 0.12 for t in temps if not np.isclose(t, tref))
+    checks["rheology_recovers_wlf_shifts"] = (
+        tts["tts"]["wlf"] is not None
+        and shift_ok
+        and tts["tts"]["wlf"]["r2"] > 0.99
+    )
+
+    # 25) SAXS pro: lamellar peak at q*=0.5 nm⁻¹ with known width, Porod tail
+    # with Kp=2e-4, and a Kratky peak at q=0.2 nm⁻¹.
+    s_q = np.linspace(0.02, 2.0, 800)
+    s_peak = 50.0 * np.exp(-((s_q - 0.5) ** 2) / (2.0 * 0.01 ** 2))
+    kp_true = 2e-4
+    peaks = saxs_peaks(s_q, s_peak + 5.0)
+    porod = saxs_porod(s_q, kp_true / s_q ** 4 + 1.0)
+    kratky = saxs_kratky(s_q, np.exp(-((s_q - 0.2) ** 2) / (2.0 * 0.02 ** 2)) + 0.001)
+    first = peaks["peaks"][0] if peaks["peaks"] else {}
+    checks["saxs_pro_recovers_lamellar_and_porod"] = (
+        peaks["peakCount"] >= 1
+        and abs(first.get("qPeakNmInv", 0.0) - 0.5) / 0.5 < 0.05
+        and abs(first.get("dNm", 0.0) - 2.0 * math.pi / 0.5) / (2.0 * math.pi / 0.5) < 0.05
+        and abs(porod["porodConstantKp"] - kp_true) / kp_true < 0.05
+        and porod["surfaceToVolumeNmInv"] is not None
+        and abs(kratky["qPeakNmInv"] - 0.2) < 0.03
+    )
+
+    # 26) Fast path: a three-curve manifest runs in one call, writes a
+    # compact summary plus an HTML/MD report, and isolates a bad curve.
+    from pm_science.fastpath import run_fastpath
+
+    with tempfile.TemporaryDirectory() as fp_dir:
+        root = Path(fp_dir)
+        dsc_lines = ["temperature_C,heat_flow_mW"]
+        dsc_lines += [f"{a:.6f},{b:.8g}" for a, b in zip(dsc_x, dsc_y)]
+        (root / "dsc.csv").write_text("\n".join(dsc_lines) + "\n", encoding="utf-8")
+        tt_lines = ["strain,stress_MPa"]
+        tt_lines += [f"{a:.6f},{b:.6f}" for a, b in zip(t_strain, t_stress)]
+        (root / "tt.csv").write_text("\n".join(tt_lines) + "\n", encoding="utf-8")
+        waxs_x = np.linspace(10.0, 35.0, 300)
+        waxs_y = 100.0 * np.exp(-((waxs_x - 20.0) ** 2) / 80.0) + 60.0 * np.exp(
+            -((waxs_x - 22.5) ** 2) / 2.0) + 0.5
+        waxs_lines = ["twoTheta_deg,intensity"]
+        waxs_lines += [f"{a:.4f},{b:.6f}" for a, b in zip(waxs_x, waxs_y)]
+        (root / "waxs.csv").write_text("\n".join(waxs_lines) + "\n", encoding="utf-8")
+        manifest = {
+            "title": "fastpath selftest",
+            "curves": [
+                {"id": "dsc", "kind": "dsc", "path": "dsc.csv",
+                 "x": "temperature_C", "y": "heat_flow_mW",
+                 "args": {"polymer": "pla", "heatingRateCPerMin": 10.0,
+                          "sampleMassMg": 5.0, "heatFlowUnit": "mW"}},
+                {"id": "tt", "kind": "tensile", "path": "tt.csv",
+                 "x": "strain", "y": "stress_MPa"},
+                {"id": "waxs", "kind": "waxs", "path": "waxs.csv",
+                 "x": "twoTheta_deg", "y": "intensity"},
+            ],
+            "report": {"generate": True, "name": "fp"},
+        }
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        summary = run_fastpath(manifest, manifest_path=root / "manifest.json",
+                               output_dir=root / "out", workspace_root=root)
+        checks["fastpath_three_curve_batch"] = (
+            summary["status"] == "OK"
+            and summary["okCount"] == 3
+            and summary["qc"]["FAIL"] == 0
+            and Path(summary["report"]["htmlPath"]).exists()
+            and Path(summary["report"]["markdownPath"]).exists()
+            and Path(summary["summaryPath"]).stat().st_size < 50_000
+        )
+        bad_manifest = {
+            "curves": [{"id": "bad", "kind": "dsc", "path": "missing.csv"}],
+            "report": {"generate": False},
+        }
+        bad = run_fastpath(bad_manifest, manifest_path=root / "manifest.json", output_dir=root / "out2")
+        checks["fastpath_isolates_failures"] = (
+            bad["status"] == "PARTIAL"
+            and bad["failedCount"] == 1
+            and "error" in bad["curves"][0]
+        )
+        escape_manifest = {
+            "curves": [{"id": "escape", "kind": "dsc", "path": "../outside.csv"}],
+            "report": {"generate": False},
+        }
+        escaped = run_fastpath(escape_manifest, manifest_path=root / "manifest.json",
+                               output_dir=root / "out3", workspace_root=root)
+        checks["fastpath_rejects_escape"] = (
+            escaped["status"] == "PARTIAL"
+            and "escapes" in str(escaped["curves"][0].get("error"))
+        )
 
     exit_code = check(checks)
     print(json.dumps({"summary": {k: bool(v) for k, v in checks.items()}}, ensure_ascii=False))

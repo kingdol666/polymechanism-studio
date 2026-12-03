@@ -183,8 +183,8 @@ export function registerDesignTools(ctx: Context, resolvePreset?: PresetResolver
           const totalRuns = rows.length * nPerCell
           const blocking = (args.blocking ?? []).filter(label => label.trim() !== '')
           const blockLabels = blocking.length > 0 ? blocking : ['batch-1']
-          const designMatrix = rows.map((row, index) => ({ cell: index + 1, ...row }))
-          const order = shuffled(designMatrix.flatMap(row => Array.from({ length: nPerCell }, (_, rep) => ({ cell: row.cell, replicate: rep + 1, ...row }))), seed)
+          const designMatrix = rows.map((row, index) => ({ ...row, cell: index + 1 }))
+          const order = shuffled(designMatrix.flatMap(row => Array.from({ length: nPerCell }, (_, rep) => ({ ...row, replicate: rep + 1 }))), seed)
           const warnings: string[] = []
           if (standardized < 0.2) warnings.push('standardized effect < 0.2: the run count will be large; consider a pilot estimate of sigma')
           if (totalRuns > 500) warnings.push('total runs > 500: split into screening and confirmation stages')

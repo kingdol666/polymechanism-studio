@@ -30,7 +30,7 @@ const ZH = Object.freeze({
   cardStatuses: Object.freeze({ pending: '待审', approved: '已批准', rejected: '已否决', superseded: '已被替代' }),
   noHypotheses: '尚无假设。', competitors: '竞争假设', noCompetitors: '尚未声明竞争假设。', transitions: '状态轨迹',
   noNodes: '尚无机理节点。', noEdges: '尚无机理边。', noCards: '尚无知识卡。',
-  toolsHeading: '已接入的科研能力', toolGroups: ['文献', '表征', '仿真', '机理', '知识'] as const,
+  toolsHeading: '已接入的科研能力', toolGroups: ['文献', '表征·散射/光谱', '表征·热/力/流变', '仿真', '机理', '知识'] as const,
   literaturePrompt: [
     '请作为文献专家完成一次文献作业：',
     '1) 用 pm_literature_search 检索我的课题关键词（高分子、双轴拉伸、取向、双折射、WAXS/FTIR/SAXS 任一相关方向）；',
@@ -77,7 +77,7 @@ const EN: PmWorkbenchCopy = Object.freeze({
   cardStatuses: { pending: 'Pending review', approved: 'Approved', rejected: 'Rejected', superseded: 'Superseded' },
   noHypotheses: 'No hypotheses recorded.', competitors: 'Competing hypotheses', noCompetitors: 'No competing hypotheses declared.', transitions: 'Status history',
   noNodes: 'No mechanism nodes recorded.', noEdges: 'No mechanism edges recorded.', noCards: 'No knowledge cards recorded.',
-  toolsHeading: 'Available research capabilities', toolGroups: ['Literature', 'Characterization', 'Simulation', 'Mechanisms', 'Knowledge'] as const,
+  toolsHeading: 'Available research capabilities', toolGroups: ['Literature', 'Scattering / spectroscopy', 'Thermal / mechanical / rheology', 'Simulation', 'Mechanisms', 'Knowledge'] as const,
   literaturePrompt: [
     'As the literature expert, complete a literature review:',
     '1) Use pm_literature_search to search project keywords (polymer, biaxial stretching, orientation, birefringence, or WAXS/FTIR/SAXS).',

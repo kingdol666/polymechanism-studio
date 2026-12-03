@@ -367,10 +367,143 @@ def _mechanism_screen(args: dict[str, object]) -> dict[str, object]:
     return screen(args)
 
 
+def _dsc(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.dsc import dsc_analyze
+
+    delta_h0 = args.get("deltaH0Jg")
+    rate = args.get("heatingRateCPerMin")
+    mass = args.get("sampleMassMg")
+    tg_range = args.get("tgRangeC")
+    return dsc_analyze(
+        _array(args["temperature"]),
+        _array(args["heatFlow"]),
+        polymer=str(args.get("polymer", "generic")),
+        delta_h0_j_g=None if delta_h0 is None else float(delta_h0),
+        endotherm_sign=int(args.get("endothermSign", -1)),
+        heating_rate_c_per_min=None if rate is None else float(rate),
+        sample_mass_mg=None if mass is None else float(mass),
+        tg_range_c=None if tg_range is None else (float(tg_range[0]), float(tg_range[1])),
+        heat_flow_unit=str(args.get("heatFlowUnit", "mW")),
+    )
+
+
+def _tensile(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.tensile import tensile_analyze
+
+    window = args.get("elasticWindow")
+    return tensile_analyze(
+        _array(args["strain"]),
+        _array(args["stress"]),
+        elastic_window=None if window is None else (float(window[0]), float(window[1])),
+        yield_offset=float(args.get("yieldOffset", 0.002)),
+    )
+
+
+def _rheology(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.rheology import rheology_analyze
+
+    omega = args.get("omega")
+    loss = args.get("loss")
+    strain = args.get("strain")
+    temperature = args.get("temperature")
+    reference = args.get("referenceTemperatureC")
+    return rheology_analyze(
+        omega=None if omega is None else _array(omega),
+        storage=_array(args["storage"]),
+        loss=None if loss is None else _array(loss),
+        strain=None if strain is None else _array(strain),
+        temperature=None if temperature is None else _array(temperature),
+        reference_temperature_c=None if reference is None else float(reference),
+    )
+
+
+def _saxs_pro(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.saxs_pro import saxs_kratky, saxs_peaks, saxs_porod
+
+    op = str(args.get("op", "peaks"))
+    unit = str(args.get("qUnit", "nm^-1"))
+    if op == "peaks":
+        centers = args.get("peakCenters")
+        return saxs_peaks(
+            _array(args["q"]),
+            _array(args["intensity"]),
+            q_unit=unit,
+            peak_centers=None if not centers else tuple(float(value) for value in centers),
+            max_peaks=int(args.get("maxPeaks", 4)),
+        )
+    if op == "porod":
+        fit_range = args.get("fitRange")
+        return saxs_porod(
+            _array(args["q"]),
+            _array(args["intensity"]),
+            q_unit=unit,
+            fit_range=None if fit_range is None else (float(fit_range[0]), float(fit_range[1])),
+        )
+    if op == "kratky":
+        return saxs_kratky(_array(args["q"]), _array(args["intensity"]), q_unit=unit)
+    raise ValueError(f"unknown saxs_pro op: {op}")
+
+
+def _fastpath(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.fastpath import run_fastpath
+
+    manifest_path = Path(str(args["manifestPath"]))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    output = args.get("outputDir")
+    generate = args.get("generateReport")
+    workspace = args.get("workspaceRoot")
+    return run_fastpath(
+        manifest,
+        manifest_path=manifest_path,
+        output_dir=None if output is None else str(output),
+        generate_report=None if generate is None else bool(generate),
+        workspace_root=None if workspace is None else str(workspace),
+    )
+
+
+def _import(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.importers import import_instrument
+
+    gauge = args.get("gaugeLengthMm")
+    area = args.get("areaMm2")
+    mass = args.get("sampleMassMg")
+    return import_instrument(
+        str(args["path"]),
+        output_dir=str(args["outputDir"]),
+        kind=str(args.get("kind", "auto")),
+        gauge_length_mm=None if gauge is None else float(gauge),
+        area_mm2=None if area is None else float(area),
+        sample_mass_mg=None if mass is None else float(mass),
+        x_column=None if args.get("xColumn") is None else str(args.get("xColumn")),
+        y_column=None if args.get("yColumn") is None else str(args.get("yColumn")),
+        name=None if args.get("name") is None else str(args.get("name")),
+    )
+
+
+def _qc(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.qc import qc_series
+
+    y = args.get("y")
+    return qc_series(
+        str(args.get("kind", "generic")),
+        _array(args["x"]),
+        None if y is None else _array(y),
+        x_name=None if args.get("xName") is None else str(args.get("xName")),
+        y_name=str(args.get("yName", "signal")),
+    )
+
+
 HANDLERS = {
+    "import": _import,
+    "qc": _qc,
+    "fastpath": _fastpath,
     "waxs": _waxs,
     "ftir": _ftir,
     "saxs": _saxs,
+    "saxs_pro": _saxs_pro,
+    "dsc": _dsc,
+    "tensile": _tensile,
+    "rheology": _rheology,
     "hermans": _hermans,
     "relax": _relax,
     "literature_read": _literature_read,

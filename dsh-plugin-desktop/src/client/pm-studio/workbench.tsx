@@ -81,7 +81,8 @@ const TAB_ORDER = Object.freeze(['overview', 'evidence', 'hypotheses', 'mechanis
 const WORKFLOW = Object.freeze(['evidence', 'hypotheses', 'mechanism'] as const)
 const TOOL_GROUPS = Object.freeze([
   'pm_literature_search / screen / download / read / extract · kb_* · Zotero',
-  'pm_waxs_analyze / pm_ftir_analyze / pm_saxs_analyze / pm_hermans_analyze / pm_model_fit',
+  'pm_waxs_analyze / pm_waxs_pro / pm_ftir_analyze / pm_saxs_analyze / pm_saxs_pro / pm_hermans_analyze / pm_model_fit',
+  'pm_dsc_analyze / pm_tensile_analyze / pm_rheology_analyze / pm_import_instrument / pm_data_qc / pm_fastpath',
   'pm_sim_chain_mechanics / rubber_elasticity / viscoelastic / chain_stats / crystallization / flory_huggins / tg_blend / diffusion / md_run',
   'pm_mechanism_query / propose_edge / import_seed · pm_hypothesis_propose / transition · pm_gate_check',
   'pm_knowledge_propose / review',

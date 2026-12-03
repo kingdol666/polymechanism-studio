@@ -47,6 +47,13 @@ const TOOLS = [
   'pm_knowledge_propose',
   'pm_sim_md_run',
   'pm_mechanism_screen',
+  'pm_saxs_pro',
+  'pm_dsc_analyze',
+  'pm_tensile_analyze',
+  'pm_rheology_analyze',
+  'pm_import_instrument',
+  'pm_data_qc',
+  'pm_fastpath',
   'pm_literature_read',
   'pm_literature_extract',
   'pm_literature_search',
@@ -118,6 +125,11 @@ const SKILLS = [
   'python-env',
   'doc-routing',
   'domain-routing',
+  'dsc-analysis',
+  'tensile-analysis',
+  'rheology-analysis',
+  'instrument-import',
+  'fastpath-6curve',
 ]
 
 function quietLogger(): {
