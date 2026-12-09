@@ -25,11 +25,19 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-function register(): Map<string, RegisteredTool> {
+function register(kbIngest?: (args: unknown, exec: unknown) => Promise<unknown>): Map<string, RegisteredTool> {
   const tools = new Map<string, RegisteredTool>()
   const ctx = {
     inject: (_names: string[], callback: (scope: unknown) => void) => {
-      callback({ tools: { register: (tool: RegisteredTool) => { tools.set(tool.name, tool); return () => {} } } })
+      callback({
+        tools: {
+          register: (tool: RegisteredTool) => { tools.set(tool.name, tool); return () => {} },
+          get: (name: string) => {
+            if (name !== 'kb_ingest' || kbIngest === undefined) return undefined
+            return { execute: kbIngest }
+          },
+        },
+      })
     },
   } as unknown as Context
   registerLiteratureTools(ctx)
@@ -153,5 +161,36 @@ describe('literature tool surface', () => {
     expect(screen?.breakdown).toEqual({ venue: 35, topic: 15, lexicon: 30, quality: 10, freshness: 2, availability: 6 })
     expect(screen?.total).toBe(98)
     expect(screen?.reasons?.join(' ')).toContain('tier=a')
+  })
+
+  it('pm_kb_note saves the note and reports DOMAIN_REQUIRED as a skip, not a failure', async () => {
+    const tools = register(async () => ({
+      ok: false, code: 'DOMAIN_REQUIRED', message: '缺少 domain 或 kb_root', available: [],
+    }))
+    const root = await tempRoot()
+    const result = await tools.get('pm_kb_note')!.execute(
+      { text: 'C10 t1/2 = 830 min; 机理为晶体完善而非结晶度增长。', title: 'vitrimer 锚点' },
+      execFor(root, 'polymer-literature'),
+    )
+    expect(result).toMatchObject({ ok: true })
+    const data = (result as { data?: { path?: string; kbIngest?: { ok?: boolean; skipped?: string } } }).data
+    expect(data?.path).toContain(join('literature', 'notes'))
+    expect(data?.kbIngest?.ok).toBe(false)
+    expect(String(data?.kbIngest?.skipped)).toContain('DOMAIN_REQUIRED')
+    const { readFile } = await import('node:fs/promises')
+    const saved = await readFile(data?.path ?? '', 'utf8')
+    expect(saved).toContain('t1/2 = 830 min')
+  })
+
+  it('pm_kb_note reports an indexed note when kb_ingest accepts the file', async () => {
+    const tools = register(async () => ({ ok: true, added: 1, chunks: 2 }))
+    const root = await tempRoot()
+    const result = await tools.get('pm_kb_note')!.execute(
+      { text: 'WAXS 量程判据 q∈[0.05,60] nm⁻¹。' },
+      execFor(root, 'polymer-literature'),
+    )
+    expect(result).toMatchObject({ ok: true })
+    const kbIngest = (result as { data?: { kbIngest?: { ok?: boolean } } }).data?.kbIngest
+    expect(kbIngest?.ok).toBe(true)
   })
 })

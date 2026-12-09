@@ -223,7 +223,12 @@ def _avrami(args: dict[str, object]) -> dict[str, object]:
     times = args.get("time")
     x = args.get("crystallinity")
     if isinstance(times, list) and isinstance(x, list):
-        return avrami_fit([float(v) for v in times], [float(v) for v in x])
+        return avrami_fit(
+            [float(v) for v in times],
+            [float(v) for v in x],
+            fit_min=float(args.get("fitMin", 1e-4)),
+            fit_max=float(args.get("fitMax", 1.0 - 1e-4)),
+        )
     exponent = args.get("n")
     rate = args.get("K")
     predict_time = args.get("predictTime")
@@ -422,6 +427,7 @@ def _saxs_pro(args: dict[str, object]) -> dict[str, object]:
 
     op = str(args.get("op", "peaks"))
     unit = str(args.get("qUnit", "nm^-1"))
+    qc_kind = str(args.get("qcKind", "auto"))
     if op == "peaks":
         centers = args.get("peakCenters")
         return saxs_peaks(
@@ -430,6 +436,7 @@ def _saxs_pro(args: dict[str, object]) -> dict[str, object]:
             q_unit=unit,
             peak_centers=None if not centers else tuple(float(value) for value in centers),
             max_peaks=int(args.get("maxPeaks", 4)),
+            qc_kind=qc_kind,
         )
     if op == "porod":
         fit_range = args.get("fitRange")
@@ -438,10 +445,67 @@ def _saxs_pro(args: dict[str, object]) -> dict[str, object]:
             _array(args["intensity"]),
             q_unit=unit,
             fit_range=None if fit_range is None else (float(fit_range[0]), float(fit_range[1])),
+            qc_kind=qc_kind,
         )
     if op == "kratky":
-        return saxs_kratky(_array(args["q"]), _array(args["intensity"]), q_unit=unit)
+        return saxs_kratky(_array(args["q"]), _array(args["intensity"]), q_unit=unit, qc_kind=qc_kind)
     raise ValueError(f"unknown saxs_pro op: {op}")
+
+
+def _tga(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.tga import tga_analyze
+
+    time = args.get("time")
+    return tga_analyze(
+        _array(args["temperature"]),
+        _array(args["mass"]),
+        mass_unit=str(args.get("massUnit", "percent")),
+        heating_rate_c_per_min=None if args.get("heatingRateCPerMin") is None else float(args["heatingRateCPerMin"]),
+        onset_fraction=float(args.get("onsetFraction", 0.05)),
+        atmosphere=None if args.get("atmosphere") is None else str(args.get("atmosphere")),
+        time_s=None if time is None else _array(time),
+    )
+
+
+def _dma(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.dma import dma_analyze
+
+    loss = args.get("loss")
+    tan = args.get("tanDelta")
+    plateau = args.get("plateauRangeC")
+    return dma_analyze(
+        _array(args["temperature"]),
+        _array(args["storage"]),
+        loss_modulus_mpa=None if loss is None else _array(loss),
+        tan_delta=None if tan is None else _array(tan),
+        plateau_range_c=None if plateau is None else (float(plateau[0]), float(plateau[1])),
+        density_kg_m3=None if args.get("densityKgM3") is None else float(args["densityKgM3"]),
+    )
+
+
+def _arrhenius(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.arrhenius import arrhenius_fit
+
+    return arrhenius_fit(
+        _array(args["temperature"]),
+        _array(args["value"]),
+        temperature_unit=str(args.get("temperatureUnit", "C")),
+        value_name=str(args.get("valueName", "relaxation time")),
+    )
+
+
+def _waxs_index(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.waxs_index import index_waxs_peaks
+
+    peaks = args.get("qPeaks")
+    if not isinstance(peaks, list):
+        raise ValueError("waxs_index requires qPeaks list")
+    return index_waxs_peaks(
+        [float(value) for value in peaks],
+        polymer=None if args.get("polymer") is None else str(args.get("polymer")),
+        tolerance_nm_inv=float(args.get("toleranceNmInv", 0.75)),
+        min_matches=int(args.get("minMatches", 2)),
+    )
 
 
 def _fastpath(args: dict[str, object]) -> dict[str, object]:
@@ -501,6 +565,10 @@ HANDLERS = {
     "ftir": _ftir,
     "saxs": _saxs,
     "saxs_pro": _saxs_pro,
+    "tga": _tga,
+    "dma": _dma,
+    "arrhenius": _arrhenius,
+    "waxs_index": _waxs_index,
     "dsc": _dsc,
     "tensile": _tensile,
     "rheology": _rheology,

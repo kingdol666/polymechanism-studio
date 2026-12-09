@@ -107,6 +107,10 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_dsc_analyze',
       'pm_tensile_analyze',
       'pm_rheology_analyze',
+      'pm_tga_analyze',
+      'pm_dma_analyze',
+      'pm_arrhenius_fit',
+      'pm_waxs_index',
       'pm_import_instrument',
       'pm_data_qc',
       'pm_fastpath',
@@ -121,7 +125,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_recall',
       'domain_remember',
     ],
-    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
+    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing'],
     contract: '输出：{"findings":[],"hypotheses":[],"evidenceIds":[],"gaps":[],"nextActions":[]}',
   },
   {
@@ -140,6 +144,10 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_dsc_analyze',
       'pm_tensile_analyze',
       'pm_rheology_analyze',
+      'pm_tga_analyze',
+      'pm_dma_analyze',
+      'pm_arrhenius_fit',
+      'pm_waxs_index',
       'pm_import_instrument',
       'pm_data_qc',
       'pm_fastpath',
@@ -163,7 +171,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pwsh',
       'todo_write',
     ],
-    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve'],
+    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing'],
     contract: '输出：{"measurements":[],"conditions":[],"evidenceIds":[],"fitQuality":{},"gaps":[]}',
   },
   {
@@ -183,6 +191,8 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_sim_diffusion',
       'pm_sim_md_run',
       'pm_model_fit',
+      'pm_arrhenius_fit',
+      'pm_waxs_index',
       'pm_mechanism_screen',
       'pm_experiment_plan',
       'pm_analysis_report',
@@ -201,7 +211,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pwsh',
       'todo_write',
     ],
-    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing'],
+    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing', 'thermal-analysis', 'waxs-indexing'],
     contract: '输出：{"model":"","parameters":{},"goodnessOfFit":{},"predictions":[],"limits":[],"evidenceIds":[]}',
   },
   {
@@ -372,6 +382,27 @@ const UPGRADE_CHARACTERIZATION: Readonly<Record<string, {
   },
 })
 
+/** 2.6.1 research round: TGA / DMA / Arrhenius / WAXS candidate indexing,
+ * plus the two method skills. Applied only to stores that still match the
+ * prior pristine subset. */
+const UPGRADE_RESEARCH_261: Readonly<Record<string, {
+  readonly tools: readonly string[]
+  readonly skills: readonly string[]
+}>> = Object.freeze({
+  physicist: {
+    tools: ['pm_tga_analyze', 'pm_dma_analyze', 'pm_arrhenius_fit', 'pm_waxs_index'],
+    skills: ['thermal-analysis', 'waxs-indexing'],
+  },
+  characterization: {
+    tools: ['pm_tga_analyze', 'pm_dma_analyze', 'pm_arrhenius_fit', 'pm_waxs_index'],
+    skills: ['thermal-analysis', 'waxs-indexing'],
+  },
+  modeler: {
+    tools: ['pm_arrhenius_fit', 'pm_waxs_index'],
+    skills: ['thermal-analysis', 'waxs-indexing'],
+  },
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -405,6 +436,7 @@ function upgradeAgentStore(
     const spec = UPGRADE_2_5_0[blueprint.name]
     const extension = UPGRADE_MECHANISM_SCREEN[blueprint.name] ?? []
     const analysis = UPGRADE_CHARACTERIZATION[blueprint.name]
+    const research = UPGRADE_RESEARCH_261[blueprint.name]
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -418,7 +450,10 @@ function upgradeAgentStore(
     const hasAnalysis = analysis === undefined || (
       analysis.tools.every(tool => existingTools.includes(tool))
       && analysis.skills.every(skill => existingSkills.includes(skill)))
-    if (already25 && hasExtension && hasAnalysis) continue
+    const hasResearch = research === undefined || (
+      research.tools.every(tool => existingTools.includes(tool))
+      && research.skills.every(skill => existingSkills.includes(skill)))
+    if (already25 && hasExtension && hasAnalysis && hasResearch) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -487,6 +522,20 @@ function upgradeAgentStore(
         changed = true
       } else {
         logger?.info(`agent team: ${blueprint.name} has a customized whitelist; characterization analysis tools not added`)
+      }
+    }
+
+    if (research !== undefined && !hasResearch) {
+      const priorTools = blueprint.tools.filter(tool => !research.tools.includes(tool))
+      const priorSkills = blueprint.skills.filter(skill => !research.skills.includes(skill))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+        && nextSkills.every(skill => priorSkills.includes(skill))
+      if (stillPristine) {
+        for (const tool of research.tools) if (!nextTools.includes(tool)) nextTools.push(tool)
+        for (const skill of research.skills) if (!nextSkills.includes(skill)) nextSkills.push(skill)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; research tools not added`)
       }
     }
 

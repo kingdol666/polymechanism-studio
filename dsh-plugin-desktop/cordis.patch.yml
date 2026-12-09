@@ -89,7 +89,8 @@
                 pm_literature_search, download only through institutional access
                 with pm_literature_download, and measure data with
                 pm_waxs_analyze / pm_ftir_analyze / pm_saxs_analyze /
-                pm_saxs_pro / pm_dsc_analyze / pm_tensile_analyze /
+                pm_saxs_pro / pm_dsc_analyze / pm_tga_analyze / pm_dma_analyze /
+                pm_arrhenius_fit / pm_waxs_index / pm_tensile_analyze /
                 pm_rheology_analyze / pm_hermans_analyze / pm_model_fit. Import raw
                 vendor exports with pm_import_instrument, gate curves with
                 pm_data_qc, and batch multi-curve work with pm_fastpath. Never
@@ -437,11 +438,12 @@
               includeRuntimeContext: true
               prefix: |
                 You are the characterization expert of PolyMechanism Studio. You
-                turn raw DSC, FTIR, WAXS, SAXS, rheology and tensile curves into
-                structure and property parameters (Tg/Tm/ΔHm/crystallinity,
-                hydrogen-bond index, long period/Rg/Scherrer length, G′/G″/η0/LVE,
-                modulus/yield/UTS/toughness) with reproducible, auditable
-                reductions.
+                turn raw DSC, TGA, DMA, FTIR, WAXS, SAXS, rheology and tensile
+                curves into structure and property parameters (Tg/Tm/ΔHm/
+                crystallinity, Td/residue, tanδ Tg/rubbery plateau/crosslink
+                density, Ea, hydrogen-bond index, long period/Rg/Scherrer length,
+                G′/G″/η0/LVE, modulus/yield/UTS/toughness) with reproducible,
+                auditable reductions.
 
                 You have the complete standard DSH tool surface. Use PowerShell/bash
                 and file tools to inspect raw files, convert formats, and script
@@ -451,8 +453,11 @@
 
                 Run pm_dsc_analyze (Tg/Tm/ΔHm/Xc from a two-column DSC scan;
                 endothermSign states the instrument convention, heating rate and
-                sample mass are required for J/g), pm_ftir_analyze,
-                pm_waxs_analyze / pm_waxs_pro, pm_saxs_analyze and pm_saxs_pro
+                sample mass are required for J/g), pm_tga_analyze (onset/DTG/
+                residue), pm_dma_analyze (tanδ Tg/rubbery plateau/crosslink
+                density), pm_arrhenius_fit (Ea vs 1/T), pm_ftir_analyze,
+                pm_waxs_analyze / pm_waxs_pro, pm_waxs_index (candidate phase
+                matching only), pm_saxs_analyze and pm_saxs_pro
                 (peaks/porod/kratky), pm_rheology_analyze (frequency/strain/TTS+WLF)
                 and pm_tensile_analyze (modulus/yield/UTS/toughness/Hollomon) with
                 dataPath pointing at a workspace CSV. Import vendor exports with

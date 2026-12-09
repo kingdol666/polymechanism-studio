@@ -799,6 +799,69 @@ def main() -> int:
             and "escapes" in str(escaped["curves"][0].get("error"))
         )
 
+    # 27) WAXS q beyond the SAXS 20 nm⁻¹ ceiling must not be a false FAIL.
+    waxs_q = np.linspace(10.0, 22.7, 300)
+    waxs_i = 100.0 * np.exp(-((waxs_q - 15.2) ** 2) / 0.8) + 1.0
+    waxs_pro = saxs_peaks(waxs_q, waxs_i, q_unit="nm^-1", max_peaks=2)
+    checks["waxs_qc_avoids_saxs_false_fail"] = (
+        waxs_pro["qc"]["status"] != "FAIL"
+        and all(check["name"] != "range" or check["status"] != "FAIL" for check in waxs_pro["qc"]["checks"])
+    )
+
+    # 28) Avrami fit window: plateau/early noise must not bias t½.
+    av_t = np.logspace(2.0, 5.5, 40)
+    av_x = 1.0 - np.exp(-0.5 * (av_t / 5000.0) ** 2.0)
+    av = avrami_fit(av_t, av_x, fit_min=0.05, fit_max=0.85)
+    checks["avrami_fit_window_recovers_half_time"] = (
+        av["fitWindow"] == {"min": 0.05, "max": 0.85}
+        and abs(av["halfTimeS"] - 5000.0 * math.sqrt(math.log(2.0) / 0.5)) / 5000.0 < 0.05
+    )
+
+    # 29) TGA: onset/DTG/residue on a synthetic single-step loss.
+    from pm_science.tga import tga_analyze
+
+    tga_t = np.linspace(30.0, 800.0, 800)
+    tga_m = 100.0 / (1.0 + np.exp((tga_t - 400.0) / 12.0)) + 40.0
+    tga = tga_analyze(tga_t, tga_m, heating_rate_c_per_min=10.0)
+    checks["tga_recovers_onset_td_residue"] = (
+        tga["qc"]["status"] == "PASS"
+        and abs(tga["tdC"] - 400.0) < 2.0
+        and abs(tga["residuePercent"] - 40.0) < 0.5
+        and tga["onsetC"] is not None and 330.0 < tga["onsetC"] < 390.0
+    )
+
+    # 30) DMA: tanδ peak Tg and rubbery plateau on a synthetic sweep.
+    from pm_science.dma import dma_analyze
+
+    dma_t = np.linspace(20.0, 180.0, 400)
+    dma_e1 = 2000.0 / (1.0 + np.exp((dma_t - 120.0) / 8.0)) + 20.0
+    dma_e2 = 200.0 * np.exp(-((dma_t - 115.0) ** 2) / (2.0 * 10.0 ** 2))
+    dma = dma_analyze(dma_t, dma_e1, loss_modulus_mpa=dma_e2, plateau_range_c=(140.0, 170.0))
+    checks["dma_recovers_tan_delta_tg_and_plateau"] = (
+        dma["tanDeltaPeakC"] is not None and abs(dma["tanDeltaPeakC"] - 115.0) < 8.0
+        and dma["rubberyPlateauMPa"] is not None and 30.0 < dma["rubberyPlateauMPa"] < 60.0
+    )
+
+    # 31) Arrhenius: recover a known 80 kJ/mol activation energy.
+    from pm_science.arrhenius import arrhenius_fit as arrhenius_kinetics
+
+    arr_t = np.array([300.0, 320.0, 340.0, 360.0, 380.0, 400.0])
+    arr_y = np.exp(80_000.0 / (8.314462618 * arr_t))
+    arr = arrhenius_kinetics(arr_t, arr_y, temperature_unit="K")
+    checks["arrhenius_recovers_activation_energy"] = (
+        abs(arr["activationEnergyKJmol"] - 80.0) < 0.1 and arr["r2"] > 0.999
+    )
+
+    # 32) WAXS index: PE orthorhombic (110)/(200) candidate from two q peaks.
+    from pm_science.waxs_index import index_waxs_peaks
+
+    idx = index_waxs_peaks([15.29, 16.98], polymer="pe")
+    checks["waxs_index_matches_pe_orthorhombic"] = (
+        len(idx["candidates"]) >= 1
+        and idx["candidates"][0]["lattice"] == "PE_orthorhombic"
+        and [row["hkl"] for row in idx["candidates"][0]["matched"]] == ["110", "200"]
+    )
+
     exit_code = check(checks)
     print(json.dumps({"summary": {k: bool(v) for k, v in checks.items()}}, ensure_ascii=False))
     return exit_code

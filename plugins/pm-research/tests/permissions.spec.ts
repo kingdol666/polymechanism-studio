@@ -7,10 +7,12 @@ describe('tool permission matrix', () => {
     expect(canUseTool('pm_evidence_record', 'polymer-scientist')).toBe(false)
   })
 
-  it('allows evidence recording only for characterization/modeler/literature', () => {
+  it('allows evidence recording for characterization/modeler/literature/physicist', () => {
     expect(canUseTool('pm_evidence_record', 'polymer-characterization')).toBe(true)
     expect(canUseTool('pm_evidence_record', 'polymer-modeler')).toBe(true)
     expect(canUseTool('pm_evidence_record', 'polymer-literature')).toBe(true)
+    expect(canUseTool('pm_evidence_record', 'polymer-physicist')).toBe(true)
+    expect(canUseTool('pm_evidence_record', 'polymer-scientist')).toBe(false)
     expect(canUseTool('pm_evidence_record', 'polymer-reviewer')).toBe(false)
   })
 

@@ -34,6 +34,16 @@ def _gaussian(x: np.ndarray, amplitude: float, center: float, sigma: float, slop
     return amplitude * np.exp(-((x - center) ** 2) / (2.0 * sigma ** 2)) + slope * x + offset
 
 
+def _qc_kind(qv: np.ndarray, requested: str) -> str:
+    """Pick the QC range: WAXS q extends beyond the SAXS 20 nm⁻¹ ceiling."""
+    value = str(requested).lower()
+    if value in ("waxs", "waxs_q"):
+        return "waxs_q"
+    if value == "saxs":
+        return "saxs"
+    return "waxs_q" if qv.size and float(np.max(qv)) > 20.0 else "saxs"
+
+
 def saxs_peaks(
     q: np.ndarray,
     intensity: np.ndarray,
@@ -41,6 +51,7 @@ def saxs_peaks(
     q_unit: str = "nm^-1",
     peak_centers: tuple[float, ...] | None = None,
     max_peaks: int = 4,
+    qc_kind: str = "auto",
 ) -> dict[str, object]:
     """Locate correlation peaks and convert to spacing and coherence length.
 
@@ -115,7 +126,7 @@ def saxs_peaks(
         "peaks": selected,
         "peakCount": len(selected),
         "qUnit": "nm^-1",
-        "qc": qc_series("saxs", qv, y),
+        "qc": qc_series(_qc_kind(qv, qc_kind), qv, y),
         "quality": {
             "points": int(qv.size),
             "qRangeNmInv": [float(qv[0]), float(qv[-1])],
@@ -130,6 +141,7 @@ def saxs_porod(
     *,
     q_unit: str = "nm^-1",
     fit_range: tuple[float, float] | None = None,
+    qc_kind: str = "auto",
 ) -> dict[str, object]:
     """Porod constant, invariant and specific surface from the high-q tail.
 
@@ -166,7 +178,7 @@ def saxs_porod(
         "invariantQ": invariant,
         "surfaceToVolumeNmInv": surface_to_volume,
         "fitRangeNmInv": [lo, hi],
-        "qc": qc_series("saxs", qv, y),
+        "qc": qc_series(_qc_kind(qv, qc_kind), qv, y),
         "fit": {
             "r2": float(1.0 - ss_res / ss_tot) if ss_tot > 0 else 0.0,
             "points": int(mask.sum()),
@@ -180,6 +192,7 @@ def saxs_kratky(
     intensity: np.ndarray,
     *,
     q_unit: str = "nm^-1",
+    qc_kind: str = "auto",
 ) -> dict[str, object]:
     """Kratky representation (q²I vs q): peak position and rise/fall branches.
 
@@ -203,5 +216,5 @@ def saxs_kratky(
         "kratkyValue": float(kratky[index]),
         "points": int(qv.size),
         "qRangeNmInv": [float(qv[0]), float(qv[-1])],
-        "qc": qc_series("saxs", qv, y),
+        "qc": qc_series(_qc_kind(qv, qc_kind), qv, y),
     }

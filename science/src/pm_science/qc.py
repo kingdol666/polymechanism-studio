@@ -30,12 +30,20 @@ KIND_RULES: dict[str, dict[str, object]] = {
              "x_name": "wavenumber (cm⁻¹)", "strict_direction": True},
     "saxs": {"range": (1e-4, 20.0), "direction": "both", "min_points": 30,
              "x_name": "q (nm⁻¹)", "strict_direction": True},
+    # WAXS q can reach 40-50 nm⁻¹ at high angles; reusing the SAXS 20 nm⁻¹
+    # ceiling produced 8/8 false FAILs on the ethylene-vitrimer WAXS export.
+    "waxs_q": {"range": (0.05, 60.0), "direction": "both", "min_points": 30,
+               "x_name": "q (nm⁻¹)", "strict_direction": True},
+    "tga": {"range": (-150.0, 1200.0), "direction": "up", "min_points": 20,
+            "x_name": "temperature (°C)", "allow_duplicates": True},
+    "dma": {"range": (-150.0, 500.0), "direction": "up", "min_points": 20,
+            "x_name": "temperature (°C)", "allow_duplicates": True},
     "generic": {"range": None, "direction": "both", "min_points": 8,
                 "x_name": "x"},
 }
 
 #: Techniques whose y-signal should be roughly flat outside the peaks.
-_DRIFT_KINDS = {"dsc", "ftir", "waxs", "saxs"}
+_DRIFT_KINDS = {"dsc", "ftir", "waxs", "waxs_q", "saxs"}
 
 _PASS, _WARN, _FAIL = "PASS", "WARN", "FAIL"
 
@@ -122,11 +130,17 @@ def qc_series(
             add("sampling", _FAIL, 0.0, ">0", f"{axis} 无有效步长")
         # Direction: DSC and tensile must ascend, spectra may descend.
         direction = str(rule["direction"])
-        ascending = bool(np.all(dx > 0))
+        allow_duplicates = bool(rule.get("allow_duplicates", False))
+        ascending = bool(np.all(dx >= 0)) if allow_duplicates else bool(np.all(dx > 0))
         descending = bool(np.all(dx < 0))
-        violations = int(np.sum(dx <= 0) if direction == "up" else 0)
+        violations = int(np.sum(dx < 0) if allow_duplicates else np.sum(dx <= 0)) if direction == "up" else 0
         if direction == "up":
-            ok = ascending or violations <= max(1, int(0.002 * dx.size))
+            # Real DSC exports carry sub-0.4% temperature micro-reversals
+            # (PID jitter around the setpoint on slow ramps); 1% tolerates
+            # them while a genuinely corrupted (partially reversed) curve
+            # still fails at tens of percent.
+            tolerance = 0.01 if kind == "dsc" else 0.002
+            ok = ascending or violations <= max(1, int(tolerance * dx.size))
             add("monotonic", _PASS if ascending else (_WARN if ok else _FAIL),
                 violations, 0, f"{axis} 应单调递增，违例 {violations} 处")
         elif direction == "down":
@@ -174,18 +188,26 @@ def qc_series(
             f"{y_name} 动态范围/噪声 = {snr:.1f}")
         finite_span = span if span > 0 else 1.0
         if kind in _DRIFT_KINDS and xv.size >= 5:
-            slope = float(np.polyfit(xv, yv, 1)[0])
+            # A broad endotherm spanning the whole scan is physics, not a bad
+            # baseline: fit the drift line on the quietest points (within 25%
+            # of the signal span around the median) so a single melting peak
+            # does not read as a baseline ramp.
+            center = float(np.median(yv))
+            quiet = np.abs(yv - center) <= 0.25 * finite_span
+            fit_x = xv[quiet] if int(quiet.sum()) >= 5 else xv
+            fit_y = yv[quiet] if int(quiet.sum()) >= 5 else yv
+            slope = float(np.polyfit(fit_x, fit_y, 1)[0])
             drift = abs(slope) * float(xv[-1] - xv[0]) / finite_span
             stats["baselineDrift"] = drift
             add("baseline_drift", _PASS if drift < 0.3 else (_WARN if drift < 0.6 else _FAIL),
                 round(drift, 3), "<0.3 pass / <0.6 warn",
-                f"首尾线性漂移占信号跨度 {drift:.0%}")
+                f"安静区线性漂移占信号跨度 {drift:.0%}")
         top = float(np.max(yv))
         bottom = float(np.min(yv))
         clipped = int(np.sum(yv == top)) if top != bottom else 0
         # A stress–strain plateau at UTS is physical, and a strain sweep's
         # plateau is the LVE region; only flag clipping for spectra/DSC.
-        if kind not in ("tensile", "rheology") and clipped > max(3, int(0.005 * yv.size)):
+        if kind not in ("tensile", "rheology", "tga", "dma") and clipped > max(3, int(0.005 * yv.size)):
             add("clipping", _WARN, clipped, "<=0.5% points", f"{clipped} 点贴顶，疑似削顶/饱和")
         if kind == "rheology":
             non_positive = int(np.sum(yv <= 0))

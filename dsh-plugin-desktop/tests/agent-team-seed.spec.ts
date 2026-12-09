@@ -49,6 +49,10 @@ const TOOLS = [
   'pm_mechanism_screen',
   'pm_saxs_pro',
   'pm_dsc_analyze',
+  'pm_tga_analyze',
+  'pm_dma_analyze',
+  'pm_arrhenius_fit',
+  'pm_waxs_index',
   'pm_tensile_analyze',
   'pm_rheology_analyze',
   'pm_import_instrument',
@@ -130,6 +134,8 @@ const SKILLS = [
   'rheology-analysis',
   'instrument-import',
   'fastpath-6curve',
+  'thermal-analysis',
+  'waxs-indexing',
 ]
 
 function quietLogger(): {
@@ -344,6 +350,33 @@ describe('seedAgentTeam', () => {
     const preserved = after.agents.find((agent: { name: string }) => agent.name === 'physicist')
     expect(preserved.tools).toContain('my_custom_tool')
     expect(preserved.tools).not.toContain('pm_mechanism_screen')
+  })
+
+  it('adds the 2.6.1 research tools to a pristine 2.6.0 store', async () => {
+    const dir = home()
+    await seedAgentTeam(dir, TOOLS, SKILLS)
+    const file = join(dir, 'agent-skill', 'agents.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    const addedTools = ['pm_tga_analyze', 'pm_dma_analyze', 'pm_arrhenius_fit', 'pm_waxs_index']
+    for (const name of ['physicist', 'characterization', 'modeler']) {
+      const agent = store.agents.find((entry: { name: string }) => entry.name === name)
+      agent.tools = agent.tools.filter((tool: string) => !addedTools.includes(tool))
+      agent.skills = agent.skills.filter((skill: string) => skill !== 'thermal-analysis' && skill !== 'waxs-indexing')
+    }
+    writeFileSync(file, JSON.stringify(store, null, 2))
+
+    const result = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(result.upgraded).toEqual(expect.arrayContaining(['physicist', 'characterization', 'modeler']))
+    const after = JSON.parse(readFileSync(file, 'utf8'))
+    for (const name of ['physicist', 'characterization']) {
+      const upgraded = after.agents.find((entry: { name: string }) => entry.name === name)
+      for (const tool of addedTools) expect(upgraded.tools).toContain(tool)
+      expect(upgraded.skills).toContain('thermal-analysis')
+      expect(upgraded.skills).toContain('waxs-indexing')
+    }
+    const modeler = after.agents.find((entry: { name: string }) => entry.name === 'modeler')
+    expect(modeler.tools).toContain('pm_arrhenius_fit')
+    expect(modeler.tools).toContain('pm_waxs_index')
   })
 
   it('backs up and rebuilds a corrupt store', async () => {

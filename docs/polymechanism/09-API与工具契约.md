@@ -213,13 +213,47 @@ pm_rheology_analyze
   returns: { analysis:{mode,terminal,crossover,etaStarAtLowestRadS,crossModel,
              strainSweep?,tts?{referenceC,shiftFactors,wlf}}, evidence, artifactPath }
 
+pm_tga_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 温度 °C, 质量 % 或 mg
+                temperatureColumn?:string, massColumn?:string,
+                massUnit?:'percent'|'mg', heatingRateCPerMin?:number,
+                onsetFraction?:number, atmosphere?:string }
+  // 总失重 5% 交点 onset；DTG 峰 Td；残余质量；分步失重（最多 5 步）；内嵌 QC。
+  returns: { analysis:{onsetC,tdC,residuePercent,massLossPercent,steps,conditions,qc}, evidence, artifactPath }
+
+pm_dma_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 温度 °C, E′ MPa, 可选 E″ MPa
+                temperatureColumn?:string, storageColumn:{type:'string',required:true},
+                lossColumn?:string, plateauRangeC?:[number,number], densityKgM3?:number }
+  // tanδ=E″/E′ 峰给 Tg；橡胶平台窗口内 E′ 中位；ν=E′/(3RT)，给密度时算 Mc。
+  returns: { analysis:{glassTransitionC,tanDeltaPeakC,rubberyPlateauMPa,
+             plateauRangeC,crosslinkDensityMolM3,molarMassBetweenCrosslinksKgMol,qc}, evidence, artifactPath }
+
+pm_arrhenius_fit
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // 温度 + 正值
+                temperatureColumn?:string, valueColumn?:string,
+                temperatureUnit?:'C'|'K', valueName?:string }
+  // ln(value) = ln(value0) + Ea/(RT)；返回 Ea kJ/mol、指前因子、R²、温度范围。
+  returns: { analysis:{activationEnergyKJmol,preExponential,r2,points,temperatureRangeK}, evidence, artifactPath }
+
+pm_waxs_index
+  parameters: { qPeaks:number[],                                     // nm⁻¹，先由 pm_saxs_pro peaks 得到
+                polymer?:string, toleranceNmInv?:number, minMatches?:number }
+  // 内置 PE 正交/六方、PP α、PLA α、PET、PA6 α 的 d-spacing 表；返回候选、matched(hkl,q,Δq)、
+  // unmatched 峰与 adjacent q ratios。只给 CANDIDATE；2 峰时 confidence=low/ambiguous。
+  returns: { status:'CANDIDATE',observedQNmInv,adjacentQRatios,candidates,note }
+
 pm_saxs_pro
   parameters: { projectId:{type:'string',required:true},
                 dataPath:{type:'string',required:true},              // 工作区 CSV（q, intensity）
                 qColumn?:string, intensityColumn?:string,
                 op:{type:'string',enum:['peaks','porod','kratky'],required:true},
                 qUnit?:{type:'string',enum:['nm^-1','A^-1']},
-                peakCenters?:number[], fitRange?:[number,number], maxPeaks?:number }
+                peakCenters?:number[], fitRange?:[number,number], maxPeaks?:number,
+                qcKind?:'saxs'|'waxs'|'auto' }                       // 默认 auto：q>20 nm⁻¹ 自动用 WAXS 量程
   // peaks：q*/d=2π/q*/Scherrer Lc=2πK/Δq；porod：Kp/不变量 Q/比表面 S/V=πKp/Q；kratky：q²I 峰。
   returns: { analysis:{peaks?,peakCount,porodConstantKp?,invariantQ?,
              surfaceToVolumeNmInv?,qPeakNmInv?,quality}, evidence, artifactPath }
@@ -239,7 +273,7 @@ pm_import_instrument
 
 pm_data_qc
   parameters: { projectId?:string, dataPath:{required:true},
-                kind?:'dsc'|'tensile'|'rheology'|'waxs'|'ftir'|'saxs'|'generic',
+                kind?:'dsc'|'tensile'|'rheology'|'waxs'|'waxs_q'|'ftir'|'saxs'|'tga'|'dma'|'generic',
                 xColumn?:string, yColumn?:string, xName?:string, yName?:string }
   // 采样步长/间隙/重复点、单调性、单位范围、SNR、基线漂移、削顶、正模量。
   returns: { analysis:{status:'PASS'|'WARN'|'FAIL',summary,
@@ -248,8 +282,9 @@ pm_data_qc
 pm_fastpath
   parameters: { projectId?:string, manifestPath:{required:true},
                 outputDir?:string, generateReport?:boolean }
-  // manifest.curves[] = {id, kind:'dsc'|'tensile'|'rheology'|'waxs'|'ftir'|'saxs'|'saxs_pro',
+  // manifest.curves[] = {id, kind:'dsc'|'tga'|'dma'|'tensile'|'rheology'|'waxs'|'ftir'|'saxs'|'saxs_pro',
   //                      path, x?, y?, args?}；path 相对 manifest；args 用工具同名 camelCase。
+  // saxs_pro 的 peaks 现在把峰位 q/d/FWHM/amplitude 一并回标量；WAXS 曲线用 qcKind=waxs 或 auto。
   // 一次调用批量分析；完整结果写 curves/<id>.json，返回值只有标量指标+QC。
   returns: { analysis:{status,curveCount,okCount,failedCount,qc:{PASS,WARN,FAIL},
              curves:[{id,kind,qc,metrics,headline,fullResultPath,sourceSha256}],
@@ -474,7 +509,7 @@ interface PmScience   { caeRun(i); caeStudy(i); opticsAnalyze(i); characterizati
 | 工具 \ Preset | scientist | physicist | characterization | modeler | literature | reviewer |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | pm_project_create | ✓ | — | — | — | — | — |
-| pm_evidence_record | — | — | ✓ | ✓ | ✓ | — |
+| pm_evidence_record | — | ✓ | ✓ | ✓ | ✓ | — |
 | pm_evidence_query/verify | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | pm_hypothesis_propose | ✓ | ✓ | — | ✓ | — | — |
 | pm_hypothesis_transition | ✓ | — | — | — | — | — |
@@ -486,6 +521,10 @@ interface PmScience   { caeRun(i); caeStudy(i); opticsAnalyze(i); characterizati
 | pm_saxs_analyze | ✓ | — | ✓ | — | — | — |
 | pm_saxs_pro | ✓ | ✓ | ✓ | — | — | — |
 | pm_dsc_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_tga_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_dma_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_arrhenius_fit | ✓ | ✓ | ✓ | ✓ | — | — |
+| pm_waxs_index | ✓ | ✓ | ✓ | ✓ | — | — |
 | pm_tensile_analyze | ✓ | ✓ | ✓ | — | — | — |
 | pm_rheology_analyze | ✓ | ✓ | ✓ | — | — | — |
 | pm_import_instrument | ✓ | ✓ | ✓ | — | — | — |

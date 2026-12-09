@@ -50,6 +50,7 @@ _FORCE_ALIASES = ("force", "load", "kraft", "siła", "sila", "standardowa")
 _OMEGA_ALIASES = ("omega", "angular frequency", "frequenz", "frequency", "ω", "rad/s")
 _STORAGE_ALIASES = ("g'", "g′", "storage modulus", "speichermodul", "e'")
 _LOSS_ALIASES = ("g''", "g″", "loss modulus", "verlustmodul", "e''")
+_MASS_ALIASES = ("mass", "mass %", "mass percent", "weight", "weight %", "sample mass", "tg (%)")
 _Q_ALIASES = ("q (nm", "q (å", "q(nm", "q(å", "q ", "q", "scattering vector")
 _WAVENUMBER_ALIASES = ("wavenumber", "wellenzahl", "cm-1", "cm⁻¹")
 _INTENSITY_ALIASES = ("intensity", "intensität", "counts", "absorbance", "i ")
@@ -170,6 +171,9 @@ def detect_format(path: Path, text: str) -> str:
     if ("storage modulus" in head or "g'" in head) and (
             "frequency" in head or "strain" in head or "shear strain" in head):
         return "rheology_csv"
+    if "mass" in head or "weight" in head:
+        if "temp" in head or "t/°c" in head:
+            return "tga_csv"
     if "q (" in head or "q(" in head or "scattering vector" in head:
         return "saxs_csv"
     if "wavenumber" in head or "cm-1" in head:
@@ -301,6 +305,33 @@ def import_instrument(
             warnings.append(
                 "检测到多段扫描；选择的是 %s。通常第二段升温用于消除热历史。" % header[y_index])
         qc = qc_series("dsc", x[valid], y[valid])
+    elif fmt == "tga_csv":
+        if x_column is not None:
+            x_index = header.index(x_column) if x_column in header else -1
+        else:
+            x_index = _columns(header, rows, [("x", _TEMPERATURE_ALIASES)]).get("x", -1)
+        if y_column is not None:
+            y_index = header.index(y_column) if y_column in header else -1
+        else:
+            y_index = _columns(header, rows, [("y", _MASS_ALIASES)]).get("y", -1)
+        if x_index < 0 or y_index < 0:
+            raise ValueError(f"temperature/mass columns not found; header: {header}")
+        x = _numeric(rows, x_index)
+        y = _numeric(rows, y_index)
+        valid = np.isfinite(x) & np.isfinite(y)
+        table = np.column_stack([x[valid], y[valid]])
+        mass_unit = "mg" if "mg" in _norm(header[y_index]) else "percent"
+        tidy_header = ["temperature_C", "mass_mg" if mass_unit == "mg" else "mass_percent"]
+        provenance.update({
+            "mapping": {"temperatureColumn": header[x_index], "massColumn": header[y_index]},
+            "units": {"temperature": "°C", "mass": mass_unit},
+            "suggestedArgs": {
+                "temperatureColumn": tidy_header[0],
+                "massColumn": tidy_header[1],
+                "massUnit": mass_unit,
+            },
+        })
+        qc = qc_series("tga", x[valid], y[valid])
     elif fmt in ("zwick_tensile", "instron_tensile"):
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1

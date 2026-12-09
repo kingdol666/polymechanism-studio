@@ -3,7 +3,12 @@
 /** Preset identities allowed per tool. Absence = no preset may call it. */
 export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'pm_project_create': Object.freeze(['polymer-scientist']),
-  'pm_evidence_record': Object.freeze(['polymer-characterization', 'polymer-modeler', 'polymer-literature']),
+  'pm_evidence_record': Object.freeze([
+    'polymer-characterization',
+    'polymer-modeler',
+    'polymer-literature',
+    'polymer-physicist',
+  ]),
   'pm_evidence_query': Object.freeze([
     'polymer-scientist',
     'polymer-physicist',
@@ -89,6 +94,10 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Obj
   'pm_saxs_analyze': Object.freeze(['polymer-characterization', 'polymer-scientist']),
   'pm_saxs_pro': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_dsc_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
+  'pm_tga_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
+  'pm_dma_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
+  'pm_arrhenius_fit': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-modeler', 'polymer-scientist']),
+  'pm_waxs_index': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-modeler', 'polymer-scientist']),
   'pm_tensile_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_rheology_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_import_instrument': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),

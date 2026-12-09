@@ -359,14 +359,20 @@ export function registerSimTools(ctx: Context, engine: PmResearchEngine, resolve
         dataPath: { type: 'string', required: true },
         timeColumn: { type: 'string' },
         crystallinityColumn: { type: 'string' },
+        fitMin: { type: 'number', description: '拟合下界 X（默认 1e-4；宽平台/噪声数据建议 0.05）' },
+        fitMax: { type: 'number', description: '拟合上界 X（默认 1-1e-4；建议 0.85）' },
         ...commonParameters(),
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
-      async execute(args: SimArgs & { dataPath: string; timeColumn?: string; crystallinityColumn?: string }, exec) {
+      async execute(args: SimArgs & {
+        dataPath: string; timeColumn?: string; crystallinityColumn?: string; fitMin?: number; fitMax?: number
+      }, exec) {
         return simulateFromCsv('pm_sim_crystallization', 'avrami', args, args.dataPath,
           { x: args.timeColumn, y: args.crystallinityColumn }, series => ({
           time: series.x,
           crystallinity: series.y,
+          ...(args.fitMin === undefined ? {} : { fitMin: args.fitMin }),
+          ...(args.fitMax === undefined ? {} : { fitMax: args.fitMax }),
         }), exec, engine, result => {
           const fit = result.fit as { r2: number }
           return `Avrami n=${String(result.n)} K=${String(result.K)} halfTime=${String(result.halfTimeS)} s (r²=${fit.r2})`

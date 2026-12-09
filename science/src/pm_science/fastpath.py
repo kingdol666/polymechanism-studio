@@ -38,6 +38,7 @@ from pathlib import Path
 import numpy as np
 
 from .dsc import dsc_analyze
+from .dma import dma_analyze
 from .ftir import ftir_peak_fit
 from .qc import qc_series
 from .report import render_report
@@ -45,6 +46,7 @@ from .rheology import rheology_analyze
 from .saxs import saxs_reduce
 from .saxs_pro import saxs_kratky, saxs_peaks, saxs_porod
 from .tensile import tensile_analyze
+from .tga import tga_analyze
 from .waxs import waxs_crystallinity
 
 __all__ = ["run_fastpath"]
@@ -67,9 +69,14 @@ _ARG_MAP: dict[str, dict[str, str]] = {
     },
     "ftir": {"peakCenters": "peak_centers_guess"},
     "saxs": {"guinierMaxQr": "guinier_max_qr", "porodQMin": "porod_q_min"},
-    "saxs_pro": {"maxPeaks": "max_peaks"},
+    "saxs_pro": {"maxPeaks": "max_peaks", "qcKind": "qc_kind"},
+    "tga": {"massUnit": "mass_unit", "heatingRateCPerMin": "heating_rate_c_per_min",
+            "onsetFraction": "onset_fraction", "atmosphere": "atmosphere",
+            "timeColumn": "time_column"},
+    "dma": {"plateauRangeC": "plateau_range_c", "densityKgM3": "density_kg_m3",
+            "lossColumn": "loss_column", "tanDeltaColumn": "tan_delta_column"},
 }
-_TUPLE_ARGS = {"tg_range_c", "elastic_window", "peak_centers_guess"}
+_TUPLE_ARGS = {"tg_range_c", "elastic_window", "peak_centers_guess", "plateau_range_c"}
 
 
 def _normalize_args(kind: str, raw: dict[str, object]) -> dict[str, object]:
@@ -184,9 +191,29 @@ def _metrics(kind: str, result: dict[str, object]) -> dict[str, object]:
         porod = result.get("porod") or {}
         return {"status": result.get("status"), "rgAngstrom": guinier.get("rg"), "porodSlope": porod.get("slope")}
     if kind == "saxs_pro":
-        return {key: result.get(key) for key in ("peakCount", "qPeakNmInv", "dNm", "coherenceLengthNm",
-                                                 "porodConstantKp", "surfaceToVolumeNmInv", "invariantQ",
-                                                 "kratkyValue") if key in result}
+        metrics = {key: result.get(key) for key in ("peakCount", "qPeakNmInv", "dNm", "coherenceLengthNm",
+                                                     "porodConstantKp", "surfaceToVolumeNmInv", "invariantQ",
+                                                     "kratkyValue") if key in result}
+        if isinstance(result.get("peaks"), list):
+            metrics["peaks"] = [
+                {"qPeakNmInv": p.get("qPeakNmInv"), "dNm": p.get("dNm"),
+                 "fwhmNmInv": p.get("fwhmNmInv"), "amplitude": p.get("amplitude")}
+                for p in result["peaks"]
+            ]
+        return metrics
+    if kind == "tga":
+        return {
+            "onsetC": result.get("onsetC"), "tdC": result.get("tdC"),
+            "residuePercent": result.get("residuePercent"), "massLossPercent": result.get("massLossPercent"),
+            "dtgPercentPerC": result.get("dtgPercentPerC"),
+        }
+    if kind == "dma":
+        return {
+            "glassTransitionC": result.get("glassTransitionC"), "tanDeltaPeakC": result.get("tanDeltaPeakC"),
+            "rubberyPlateauMPa": result.get("rubberyPlateauMPa"),
+            "crosslinkDensityMolM3": result.get("crosslinkDensityMolM3"),
+            "storageModulus25CMPa": result.get("storageModulus25CMPa"),
+        }
     return {key: value for key, value in result.items() if isinstance(value, (str, int, float, bool)) or value is None}
 
 
@@ -215,6 +242,10 @@ def _headline(kind: str, metrics: dict[str, object]) -> str:
         return f"Rg {_fmt(metrics.get('rgAngstrom'))} Å · Porod slope {_fmt(metrics.get('porodSlope'))}"
     if kind == "saxs_pro":
         return f"q* {_fmt(metrics.get('qPeakNmInv'))} nm⁻¹ · d {_fmt(metrics.get('dNm'))} nm"
+    if kind == "tga":
+        return f"Td {_fmt(metrics.get('tdC'))} °C · residue {_fmt(metrics.get('residuePercent'))} %"
+    if kind == "dma":
+        return f"Tg {_fmt(metrics.get('tanDeltaPeakC'))} °C · E′ plateau {_fmt(metrics.get('rubberyPlateauMPa'))} MPa"
     return str(metrics)
 
 
@@ -276,12 +307,27 @@ def _run_curve(
             result = saxs_kratky(x, y, q_unit=q_unit, **_normalize_args(kind, args))
         else:
             raise ValueError(f"unknown saxs_pro op {op!r}")
+    elif kind == "tga":
+        time_name = args.pop("timeColumn", args.pop("time_column", None))
+        time = None if time_name is None else _column(header, table, time_name, 2)
+        result = tga_analyze(x, y, time_s=time, **_normalize_args(kind, args))
+    elif kind == "dma":
+        loss_name = args.pop("lossColumn", args.pop("loss_column", None))
+        tan_name = args.pop("tanDeltaColumn", args.pop("tan_delta_column", None))
+        loss = None
+        tan = None
+        if loss_name is not None:
+            loss = _column(header, table, loss_name, 2)
+        if tan_name is not None:
+            tan = _column(header, table, tan_name, 2)
+        result = dma_analyze(x, y, loss_modulus_mpa=loss, tan_delta=tan,
+                             **_normalize_args(kind, args))
     else:
         raise ValueError(f"unknown fastpath kind {kind!r}")
     metrics = _metrics(kind, result)
     qc = result.get("qc")
     if not isinstance(qc, dict):
-        qc = qc_series(kind if kind in ("dsc", "tensile", "rheology", "waxs", "ftir", "saxs") else "generic", x, y)
+        qc = qc_series(kind if kind in ("dsc", "tensile", "rheology", "waxs", "ftir", "saxs", "tga", "dma") else "generic", x, y)
         result["qc"] = qc
     record = {
         "id": curve_id,

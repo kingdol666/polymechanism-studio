@@ -471,11 +471,131 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
     }))
 
     scope.tools.register(defineTool({
+      name: 'pm_tga_analyze',
+      description: 'TGA 热重：起始失重温度/DTG 峰温/残余质量/分步失重，并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        temperatureColumn: { type: 'string', description: '温度列（°C）' },
+        massColumn: { type: 'string', description: '质量列（% 或 mg）' },
+        massUnit: { type: 'string', enum: ['percent', 'mg'], description: '质量单位（默认 percent）' },
+        timeColumn: { type: 'string', description: '时间列（s），有等温段时必须给；DTG 用 dm/dt' },
+        heatingRateCPerMin: { type: 'number', description: '升温速率（°C/min），用于 DTG %/min' },
+        onsetFraction: { type: 'number', description: '起始失重判据占总失重比例（默认 0.05）' },
+        atmosphere: { type: 'string', description: '气氛标签（N2/air/…）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; temperatureColumn?: string; massColumn?: string; massUnit?: 'percent' | 'mg'
+        timeColumn?: string; heatingRateCPerMin?: number; onsetFraction?: number; atmosphere?: string
+      }, exec) {
+        return analyze('pm_tga_analyze', 'tga', {
+          ...args,
+          xColumn: args.temperatureColumn,
+          yColumn: args.massColumn,
+          zColumn: args.timeColumn,
+        }, exec, engine, series => ({
+          temperature: series.x,
+          mass: series.y,
+          ...(series.z === undefined ? {} : { time: series.z }),
+          ...(args.massUnit === undefined ? {} : { massUnit: args.massUnit }),
+          ...(args.heatingRateCPerMin === undefined ? {} : { heatingRateCPerMin: args.heatingRateCPerMin }),
+          ...(args.onsetFraction === undefined ? {} : { onsetFraction: args.onsetFraction }),
+          ...(args.atmosphere === undefined ? {} : { atmosphere: args.atmosphere }),
+        }), result => `TGA: onset ${String(result.onsetC)} °C; Td ${String(result.tdC)} °C; residue ${String(result.residuePercent)} %`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_dma_analyze',
+      description: 'DMA 温度扫描：tanδ 峰 Tg、橡胶平台 E′、交联密度（可选 Mc），并登记证据',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        temperatureColumn: { type: 'string', description: '温度列（°C）' },
+        storageColumn: { type: 'string', required: true, description: '储能模量 E′（MPa）' },
+        lossColumn: { type: 'string', description: '损耗模量 E″（MPa），可选' },
+        plateauRangeC: { type: 'array', items: { type: 'number' }, description: '橡胶平台温度窗 [低, 高] °C' },
+        densityKgM3: { type: 'number', description: '密度（kg/m³），给出时计算 Mc' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; temperatureColumn?: string; storageColumn: string; lossColumn?: string
+        plateauRangeC?: number[]; densityKgM3?: number
+      }, exec) {
+        return analyze('pm_dma_analyze', 'dma', {
+          ...args,
+          xColumn: args.temperatureColumn,
+          yColumn: args.storageColumn,
+          zColumn: args.lossColumn,
+        }, exec, engine, series => ({
+          temperature: series.x,
+          storage: series.y,
+          ...(series.z === undefined ? {} : { loss: series.z }),
+          ...(args.plateauRangeC === undefined ? {} : { plateauRangeC: args.plateauRangeC }),
+          ...(args.densityKgM3 === undefined ? {} : { densityKgM3: args.densityKgM3 }),
+        }), result => `DMA: tanδ Tg ${String(result.tanDeltaPeakC)} °C; plateau ${String(result.rubberyPlateauMPa)} MPa; ν ${String(result.crosslinkDensityMolM3)} mol/m³`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_arrhenius_fit',
+      description: 'Arrhenius 拟合：ln(value) vs 1/T，返回活化能 Ea、指前因子与 R²（松弛/黏度/扩散）',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true },
+        temperatureColumn: { type: 'string', description: '温度列（°C 或 K）' },
+        valueColumn: { type: 'string', description: '正值列（松弛时间 s / 黏度 / 速率）' },
+        temperatureUnit: { type: 'string', enum: ['C', 'K'], description: '温度单位（默认 C）' },
+        valueName: { type: 'string', description: '被拟合量的标签（默认 relaxation time）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string; temperatureColumn?: string; valueColumn?: string
+        temperatureUnit?: 'C' | 'K'; valueName?: string
+      }, exec) {
+        return analyze('pm_arrhenius_fit', 'arrhenius', {
+          ...args,
+          xColumn: args.temperatureColumn,
+          yColumn: args.valueColumn,
+        }, exec, engine, series => ({
+          temperature: series.x,
+          value: series.y,
+          ...(args.temperatureUnit === undefined ? {} : { temperatureUnit: args.temperatureUnit }),
+          ...(args.valueName === undefined ? {} : { valueName: args.valueName }),
+        }), result => `Arrhenius: Ea ${String(result.activationEnergyKJmol)} kJ/mol; R² ${String(result.r2)}`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_waxs_index',
+      description: 'WAXS 峰位候选晶型索引：把 q 峰与 PE/PP/PLA/PET/PA6 常见晶型 d-spacing 匹配，返回候选与未匹配峰（只给候选，不做唯一相判定）',
+      parameters: {
+        qPeaks: { type: 'array', items: { type: 'number' }, required: true, description: '观测峰 q（nm⁻¹）' },
+        polymer: { type: 'string', description: '可选聚合物提示（pe/pp/pla/pet/pa6）' },
+        toleranceNmInv: { type: 'number', description: 'q 匹配容差（默认 0.75 nm⁻¹）' },
+        minMatches: { type: 'integer', description: '候选最少匹配峰数（默认 2）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: { qPeaks: number[]; polymer?: string; toleranceNmInv?: number; minMatches?: number }, exec) {
+        try {
+          const request: Record<string, unknown> = { qPeaks: args.qPeaks }
+          if (args.polymer !== undefined) request.polymer = args.polymer
+          if (args.toleranceNmInv !== undefined) request.toleranceNmInv = args.toleranceNmInv
+          if (args.minMatches !== undefined) request.minMatches = args.minMatches
+          return toToolJson({ ok: true, data: await runScience('waxs_index', request, { signal: exec.signal }) })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
+      },
+    }))
+
+    scope.tools.register(defineTool({
       name: 'pm_import_instrument',
       description: [
         '把仪器原始导出转换为 tidy CSV + provenance（源文件 SHA-256、编码、分隔符、列映射、单位、换算公式、QC）。',
         '支持：netzsch_dsc（##Temp. 表头/制表符/德式小数/多段扫描，默认取第二段升温）、ta_dsc（Temperature + Heat Flow，W/g 或 mW）、',
-        'zwick_tensile（testXpert III，; 分隔，伸长 mm + 力 N）、instron_tensile（Extension mm + Load N）、rheology_csv（频率/应变 + G′/G″，Hz 自动换 rad/s）、ftir_csv / saxs_csv / generic_csv。',
+        'zwick_tensile（testXpert III，; 分隔，伸长 mm + 力 N）、instron_tensile（Extension mm + Load N）、rheology_csv（频率/应变 + G′/G″，Hz 自动换 rad/s）、tga_csv（温度 + mass/weight，输出 mass_percent 或 mass_mg）、ftir_csv / saxs_csv / generic_csv。',
         'Zwick/Instron 的力/位移导出必须给 gaugeLengthMm 与 areaMm2；不给就报错，绝不猜截面。',
         '热流单位原样保留（mW / mW/mg / W/g），在 provenance.suggestedArgs.heatFlowUnit 里交给 pm_dsc_analyze，不静默换算。',
       ].join('\n'),
@@ -484,7 +604,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         dataPath: { type: 'string', required: true, description: '仪器原始导出文件' },
         kind: {
           type: 'string',
-          description: '格式：auto（默认，按表头嗅探）/ netzsch_dsc / ta_dsc / zwick_tensile / instron_tensile / ftir_csv / saxs_csv / generic_csv',
+          description: '格式：auto（默认，按表头嗅探）/ netzsch_dsc / ta_dsc / zwick_tensile / instron_tensile / tga_csv / ftir_csv / saxs_csv / generic_csv',
         },
         gaugeLengthMm: { type: 'number', description: '拉伸标距（mm），力/位移导出必需' },
         areaMm2: { type: 'number', description: '拉伸截面积（mm²），力导出必需' },
@@ -608,11 +728,13 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         peakCenters: { type: 'array', items: { type: 'number' }, description: 'peaks 模式的可选峰位猜测（输入 q 单位）' },
         fitRange: { type: 'array', items: { type: 'number' }, description: 'porod 拟合窗口 [低, 高] q' },
         maxPeaks: { type: 'integer', description: 'peaks 模式最多峰数（默认 4）' },
+        qcKind: { type: 'string', enum: ['saxs', 'waxs'], description: 'QC 量程口径：SAXS（q≤20 nm⁻¹）或 WAXS（q≤60 nm⁻¹）' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; qColumn?: string; intensityColumn?: string; op: 'peaks' | 'porod' | 'kratky'
         qUnit?: 'nm^-1' | 'A^-1'; peakCenters?: number[]; fitRange?: number[]; maxPeaks?: number
+        qcKind?: 'saxs' | 'waxs'
       }, exec) {
         const auth = authorize('pm_saxs_pro', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
@@ -645,6 +767,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           if (args.peakCenters !== undefined) request.peakCenters = args.peakCenters
           if (args.fitRange !== undefined) request.fitRange = args.fitRange
           if (args.maxPeaks !== undefined) request.maxPeaks = args.maxPeaks
+          if (args.qcKind !== undefined) request.qcKind = args.qcKind
           const result = await runScience('saxs_pro', request, { signal: exec.signal })
           if (args.record === false) return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
           const recorded = await engine.recordAnalysis(args.projectId, {
