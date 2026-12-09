@@ -110,7 +110,7 @@
 
 - **DSC 宽熔峰 QC 误报**：`qc.py` baseline_drift 改为只拟合安静区（|y−median| ≤ 25% 跨度），monotonic 对 dsc 放宽到 1%（真实仪器导出微回摆 ≤0.4%，损坏曲线是数十百分点）。vitrimer 12 条 DSC 从 4 FAIL/8 WARN → **0 FAIL / 12 WARN**；selftest 全 true + 金标准 10/10 不受影响。
 - **`pm_kb_note` KB 腿 DOMAIN_REQUIRED 降级**：`kb-ingest.ts` 桥接层把「无 domain/kb_root」识别为配置态跳过（笔记文件照常落盘），不再整腿报错；literature-tools 10/10 + typecheck 干净。
-- 两项都需下次打包（2.6.2）才进安装版。
+- 两项随 **v2.6.2 安装包**发布（见 §4.4）。
 
 ### 4.2 需要用户/后续投入
 
@@ -120,7 +120,14 @@
 - **DMA 真实数据**：分析器已就绪，但 PP-CF 的 Netzsch `.dm8d` 列结构尚未加专用导入器；本轮用列映射 CSV 验证。
 - **`pm_waxs_index` 无 record 参数**：验收会话中该项证据无法入账本（agent 以引擎基线 JSON 对照留档）；需补 projectId/record 参数（Mimosa 两次误拦，待重试）。
 - **kb_search quick 模式 q1 平票**：无 reranker 的快速检索在三卡高词面重叠时判别力弱；深度检索（kb_rag）3/3 是生产口径。
-- **安装包**：`dist/PolyMechanism-Studio-2.6.1-x64-Setup.exe`，**384,521,864 B**，SHA-256 `9dc6ae102c4a8b97488e7d108dc07a59a6cdc0fd9223cc374c45234814b11dcb`；未发布到 GitHub（需用户明确授权）。
+- **安装包（2.6.1 内部验收用，未发布）**：`dist/PolyMechanism-Studio-2.6.1-x64-Setup.exe`，**384,521,864 B**，SHA-256 `9dc6ae102c4a8b97488e7d108dc07a59a6cdc0fd9223cc374c45234814b11dcb`。
+
+### 4.4 v2.6.2 发布（2026-12-09）
+
+- **feat 提交**：`eee6fd3468`（2.6.1 全部能力 + §4.1 两项加固 + 版本 2.6.2 + 驱动脚本）。
+- **安装包**：`PolyMechanism-Studio-2.6.2-x64-Setup.exe`，**384,558,490 B**，SHA-256 `7a5809a84ade012e4173e1d8ab13b846ccc39b5fdf8d592a8ec0f4f3e94c6c6a`。
+- **构建门禁**：dist:win 全门禁——13 文件 **332 passed / 1 skipped**、office runtime 往返、primary runtime smoke、installer verification passed。
+- 发布/更新 E2E 结果见 §4.5（发布后回填）。
 
 ## 5. 结论
 
