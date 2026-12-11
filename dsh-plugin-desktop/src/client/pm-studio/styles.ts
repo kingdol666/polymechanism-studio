@@ -535,12 +535,29 @@ body[data-pm-studio] [class$="_root"]:has(> [class$="_logoRow"]) [class$="_newSe
   border-radius: var(--pm-radius-control);
   background: var(--pm-brand);
   color: var(--pm-on-brand);
-  /* Switch the foreground and fill together when the system theme changes. */
-  transition: none;
+  /* One fill, one foreground, no animated flips when the skin or theme
+     swaps underneath the button. The upstream label mask carries
+     transition: all, which repaints the pill whenever React re-renders the
+     sidebar row; the descendant rule below pins every part of the button. */
+  transition: none !important;
+  animation: none !important;
 }
 
-body[data-pm-studio] [class$="_root"]:not([class$="_collapsed"], [class*="_collapsed "]):has(> [class$="_logoRow"]) [class$="_newSession"] {
-  margin: 4px 14px 12px;
+/* Kill upstream transitions inside the pill (label mask, shortcut chip,
+   icon): a re-render that swaps label state must not animate the width or
+   the mask gradient, which read as a style flicker on high-DPI windows. */
+body[data-pm-studio] .dshDesktopSidebarSurface [class*="_newSession"] *,
+body[data-pm-studio] [class$="_root"]:has(> [class$="_logoRow"]) [class*="_newSession"] * {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Upstream swaps the pill's inner structure on hover (plain label vs.
+   masked label + Ctrl+Alt+N chip). Hiding the chip keeps both states
+   pixel-identical, so pointer movement can never "jump" the button. */
+body[data-pm-studio] .dshDesktopSidebarSurface [class*="_newSessionShortcut"],
+body[data-pm-studio] [class$="_root"]:has(> [class$="_logoRow"]) [class*="_newSessionShortcut"] {
+  display: none !important;
 }
 
 body[data-pm-studio] .dshDesktopSidebarSurface [class$="_newSession"]:hover,

@@ -150,6 +150,23 @@ describe('PolyMechanism brand occupants', () => {
     dispose()
     expect(document.getElementById('pm-studio-design-styles')).toBeNull()
   })
+
+  it('installs one stylesheet no matter how often it is called, and pins the new-session pill', () => {
+    const first = installPmStudioStyles()
+    const second = installPmStudioStyles()
+    expect(document.querySelectorAll('#pm-studio-design-styles')).toHaveLength(1)
+    const sheet = document.getElementById('pm-studio-design-styles')?.textContent ?? ''
+    // The upstream label mask carries `transition: all`; a sidebar re-render
+    // must not animate the pill's width or mask gradient (2.6.3 flicker fix).
+    expect(sheet).toContain('body[data-pm-studio] .dshDesktopSidebarSurface [class*="_newSession"] *')
+    expect(sheet).toContain('transition: none !important')
+    expect(sheet).toContain('animation: none !important')
+    expect(sheet).toContain('[class*="_newSessionShortcut"]')
+    expect(sheet).toContain('display: none !important')
+    second()
+    first()
+    expect(document.getElementById('pm-studio-design-styles')).toBeNull()
+  })
 })
 
 describe('PmHomeConsole', () => {

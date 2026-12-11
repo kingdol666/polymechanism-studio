@@ -520,6 +520,7 @@ def search_works(request):
     year_to = request.get("yearTo")
     sources = request.get("sources") or ["openalex"]
     candidates = []
+    fallback = None
     if "openalex" in sources:
         params = {"search": query, "per-page": limit, "mailto": MAILTO}
         filters = []
@@ -530,8 +531,17 @@ def search_works(request):
         if filters:
             params["filter"] = ",".join(filters)
         url = OPENALEX_API + "?" + urllib.parse.urlencode(params)
-        payload = fetch_json_adaptive(url)
-        candidates = [openalex_work_to_candidate(item) for item in (payload.get("results") or [])]
+        try:
+            payload = fetch_json_adaptive(url)
+            candidates = [openalex_work_to_candidate(item) for item in (payload.get("results") or [])]
+        except (UrlBlocked, urllib.error.HTTPError, urllib.error.URLError,
+                json.JSONDecodeError, TimeoutError, OSError) as cause:
+            # OpenAlex outages (5xx) and throttles are transport problems, not
+            # empty-result responses: degrade to Crossref for this pass so a
+            # live literature run keeps going, and disclose the degradation.
+            fallback = {"from": "openalex", "reason": str(cause)[:160]}
+            if "crossref" not in sources:
+                sources = list(sources) + ["crossref"]
     if "crossref" in sources and len(candidates) < limit:
         params = {
             "query": query,
@@ -564,7 +574,10 @@ def search_works(request):
         for candidate in candidates:
             candidate["screen"] = score_candidate(candidate)
     candidates.sort(key=lambda c: -(c.get("screen", {}).get("total", 0)))
-    return {"ok": True, "query": query, "count": len(candidates), "candidates": candidates}
+    response = {"ok": True, "query": query, "count": len(candidates), "candidates": candidates}
+    if fallback is not None:
+        response["fallback"] = fallback
+    return response
 
 
 def screen_candidates(request):

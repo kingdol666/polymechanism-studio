@@ -89,6 +89,14 @@ describe('literature closed loop (live components)', () => {
           console.warn('SKIP: OpenAlex rate-limited (429)')
           return
         }
+        const searchFallback = (search as { data?: { fallback?: { from?: string } } }).data?.fallback
+        if (searchFallback?.from === 'openalex') {
+          // OpenAlex outage: the tool degrades to Crossref and says so in the
+          // payload. Live-rubric grading is asserted only when the primary
+          // source answers; the offline specs cover the deterministic path.
+          console.warn('SKIP: OpenAlex degraded, Crossref fallback used')
+          return
+        }
         expect(search).toMatchObject({ ok: true })
         const candidates = (search as { data?: { candidates?: Array<Record<string, unknown>> } }).data?.candidates ?? []
         expect(candidates.length).toBeGreaterThanOrEqual(5)
