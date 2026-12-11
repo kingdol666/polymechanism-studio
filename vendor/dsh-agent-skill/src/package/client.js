@@ -869,6 +869,7 @@ window.__ModuleLoader__.load({
     function useHostState() {
       const [state, setState] = useState({ status: 'loading', data: null, error: null })
       const abortRef = useRef(null)
+      const STATE_FETCH_TIMEOUT_MS = 20_000
 
       const load = useCallback(async (options = {}) => {
         const fresh = options && options.fresh === true
@@ -879,6 +880,21 @@ window.__ModuleLoader__.load({
         }
         const controller = typeof AbortController === 'function' ? new AbortController() : null
         abortRef.current = controller
+        // A wedged Host read must surface as an error with a retry, never as an
+        // eternal loading placeholder. Only a timeout is reported; superseding
+        // aborts (unmount / a newer load) stay silent.
+        let timedOut = false
+        const timeout = controller
+          ? setTimeout(() => {
+              timedOut = true
+              try {
+                controller.abort()
+              } catch {
+                /* ignore */
+              }
+            }, STATE_FETCH_TIMEOUT_MS)
+          : null
+        if (timeout !== null && typeof timeout.unref === 'function') timeout.unref()
         setState((previous) => ({
           status: previous.data ? 'refreshing' : 'loading',
           data: previous.data,
@@ -893,8 +909,18 @@ window.__ModuleLoader__.load({
           if (!response.ok) throw new Error(payload?.error || `http-${response.status}`)
           setState({ status: 'ready', data: payload, error: null })
         } catch (error) {
-          if (error instanceof Error && error.name === 'AbortError') return
+          if (!timedOut && error instanceof Error && error.name === 'AbortError') return
+          if (timedOut) {
+            setState((previous) => ({
+              status: 'error',
+              data: previous.data,
+              error: new Error('state-request-timeout'),
+            }))
+            return
+          }
           setState((previous) => ({ status: 'error', data: previous.data, error }))
+        } finally {
+          if (timeout !== null) clearTimeout(timeout)
         }
       }, [])
 
@@ -912,7 +938,7 @@ window.__ModuleLoader__.load({
       /**
        * Apply an authoritative slice (a reorder response) without re-reading the
        * whole state. The full `/state` read walks the session corpus and up to
-       * 200 title snapshots, which is far too slow to sit between a drop and the
+       * 40 title snapshots, which is far too slow to sit between a drop and the
        * next gesture.
        */
       const patch = useCallback((updater) => {

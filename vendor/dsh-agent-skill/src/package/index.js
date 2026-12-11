@@ -64,8 +64,22 @@ const MAX_SKILL_DESCRIPTION_BYTES = 4_000
 const MAX_INJECTED_SKILL_CHARS = 24_000
 const MAX_AGENT_NAME = 48
 const MAX_LISTED_SESSIONS = 400
-const MAX_TITLED_SESSIONS = 200
+// Titles are cosmetic; folding 200 session logs made the first /state read
+// scale with the whole corpus (hundreds of MB on a long-lived desktop).
+const MAX_TITLED_SESSIONS = 40
 const MAX_TEAM_NODES = 500
+
+/* Per-section budget for the panel state read. Any section that overruns is
+ * served from its last snapshot (or a small empty fallback) and reported in
+ * `degraded`, so a slow provider or an unusually large session corpus can
+ * never leave the panel on its loading placeholder forever. */
+const STATE_DEADLINES = {
+  agents: 1_000,
+  skills: 2_500,
+  models: 2_500,
+  sessions: 2_500,
+  titles: 1_200,
+}
 
 /* ------------------------------------------------------------------ paths */
 
@@ -279,6 +293,43 @@ function httpError(status, code) {
   const error = new Error(code)
   error.status = status
   return error
+}
+
+/**
+ * Resolve `work` within `ms`, otherwise serve `fallback`. Timeouts and
+ * rejections are recorded in `degraded` instead of failing the whole read.
+ * Returns `{ value, ms }` so the caller can report per-section latency.
+ */
+function settleWithDeadline(label, work, ms, fallback, degraded) {
+  const started = Date.now()
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve({ value, ms: Date.now() - started })
+    }
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      degraded.push({ section: label, reason: 'timeout', timeoutMs: ms })
+      resolve({ value: typeof fallback === 'function' ? fallback() : fallback, ms: Date.now() - started })
+    }, ms)
+    if (typeof timer.unref === 'function') timer.unref()
+    Promise.resolve()
+      .then(work)
+      .then(
+        (value) => finish(value),
+        (error) => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          degraded.push({ section: label, reason: error instanceof Error ? error.message : String(error) })
+          resolve({ value: typeof fallback === 'function' ? fallback() : fallback, ms: Date.now() - started })
+        },
+      )
+  })
 }
 
 /* ------------------------------------------------------------ frontmatter */
@@ -1031,18 +1082,19 @@ async function listSessions(ctx, workspaces, options = {}) {
     .slice(0, MAX_LISTED_SESSIONS)
 
   const titles = new Map()
-  if (query && typeof query.readTitleSnapshots === 'function' && ordered.length > 0) {
-    try {
-      const results = await query.readTitleSnapshots(
-        ordered.slice(0, MAX_TITLED_SESSIONS).map((record) => record.header.id),
-      )
-      for (const result of results || []) {
-        if (result?.status === 'fulfilled' && result.value?.title?.title) {
-          titles.set(result.sessionId ?? result.value.session?.id, result.value.title.title)
-        }
+  const titleIds = ordered.slice(0, MAX_TITLED_SESSIONS).map((record) => record.header.id)
+  if (query && typeof query.readTitleSnapshots === 'function' && titleIds.length > 0) {
+    const settled = await settleWithDeadline(
+      'titles',
+      () => query.readTitleSnapshots(titleIds),
+      STATE_DEADLINES.titles,
+      undefined,
+      Array.isArray(options.degraded) ? options.degraded : [],
+    )
+    for (const result of settled.value || []) {
+      if (result?.status === 'fulfilled' && result.value?.title?.title) {
+        titles.set(result.sessionId ?? result.value.session?.id, result.value.title.title)
       }
-    } catch {
-      /* titles are optional */
     }
   }
 
@@ -1236,12 +1288,29 @@ export function apply(ctx) {
       const url = requestUrl(request)
       const fresh = url?.searchParams.get('fresh') === '1'
       const workspaces = listWorkspaces(ctx)
-      const [agentStore, skills, models, sessions] = await Promise.all([
-        readAgentStore(),
-        collectSkills(ctx),
-        collectModels(ctx, { fresh }),
-        listSessions(ctx, workspaces, { fresh }),
+      const degraded = []
+      const measured = await Promise.all([
+        settleWithDeadline('agents', () => readAgentStore(), STATE_DEADLINES.agents, () => ({ agents: [], rank: [] }), degraded),
+        settleWithDeadline('skills', () => collectSkills(ctx), STATE_DEADLINES.skills, [], degraded),
+        settleWithDeadline(
+          'models',
+          () => collectModels(ctx, { fresh }),
+          STATE_DEADLINES.models,
+          () => modelCache.value,
+          degraded,
+        ),
+        settleWithDeadline(
+          'sessions',
+          () => listSessions(ctx, workspaces, { fresh, degraded }),
+          STATE_DEADLINES.sessions,
+          () => sessionCache.value,
+          degraded,
+        ),
       ])
+      const [agentStore, skills, models, sessions] = measured.map((entry) => entry.value)
+      const timings = Object.fromEntries(
+        ['agents', 'skills', 'models', 'sessions'].map((label, index) => [label, measured[index].ms]),
+      )
       const agents = agentStore.agents
       currentAgents = agents
       sendJson(request, response, 200, {
@@ -1252,6 +1321,8 @@ export function apply(ctx) {
         sessions,
         workspaces,
         tools: collectToolNames(ctx),
+        degraded,
+        timings,
         paths: {
           dshHome: resolveDshHome(),
           agentsHome: resolveAgentsHome(),

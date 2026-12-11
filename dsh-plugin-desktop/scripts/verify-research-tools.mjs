@@ -538,6 +538,34 @@ try {
     throw new Error(`pm-research /pm/projects returned an unexpected payload: ${JSON.stringify(projectsPayload)}`)
   }
 
+  // --- Agent & Skill panel state surface: bounded, structured, never hangs ---
+  const agentSkillStarted = Date.now()
+  const agentSkillState = await fetch(`http://127.0.0.1:${String(ctx.webServer.port)}/api/dsh-agent-skill/state`, {
+    headers: {
+      [BROWSER_ACCESS.rendererHeader.name]: BROWSER_ACCESS.rendererHeader.value,
+      Cookie: cookie,
+    },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!agentSkillState.ok) {
+    throw new Error(`dsh-agent-skill /state answered ${String(agentSkillState.status)} for the renderer`)
+  }
+  const agentSkillPayload = await agentSkillState.json()
+  if (agentSkillPayload?.version !== 1 || !Array.isArray(agentSkillPayload?.agents)) {
+    throw new Error(`dsh-agent-skill /state returned an unexpected payload: ${JSON.stringify(agentSkillPayload).slice(0, 500)}`)
+  }
+  if (!Array.isArray(agentSkillPayload?.degraded) || typeof agentSkillPayload?.timings !== 'object') {
+    throw new Error(`dsh-agent-skill /state is missing degraded/timings diagnostics: ${JSON.stringify(agentSkillPayload).slice(0, 400)}`)
+  }
+  const agentSkillElapsed = Date.now() - agentSkillStarted
+  if (agentSkillElapsed > 5_000) {
+    throw new Error(`dsh-agent-skill /state took ${String(agentSkillElapsed)}ms; the panel state budget is 5s`)
+  }
+  process.stdout.write(
+    `verify-research-tools: agent-skill state ${String(agentSkillPayload.agents.length)} agents `
+      + `in ${String(agentSkillElapsed)}ms degraded=${String(agentSkillPayload.degraded.length)}\n`,
+  )
+
   process.stdout.write(
     'verify-research-tools: paper KB ingest/search/rag + manual note + memory tags + literature project isolation passed\n',
   )

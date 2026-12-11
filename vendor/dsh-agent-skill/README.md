@@ -1,7 +1,7 @@
 # dsh-agent-skill (vendored patch)
 
 Upstream: `dsh-agent-skill@0.3.0` (MIT, Velestia-star), npm tarball repacked as
-`dsh-agent-skill-0.3.0-pm2.tgz`.
+`dsh-agent-skill-0.3.0-pm3.tgz`.
 
 ## Why patched
 
@@ -39,7 +39,13 @@ child on this desktop:
 - `collectSkills` first absorbs `ctx.skills.list()/get()` (bundled + pm-research
   programmatic skills), then falls back to the filesystem roots; the registry
   wins duplicate names.
-- Version `0.3.0-pm2`.
+- `/state` serves every section under a per-section deadline
+  (`degraded`/`timings` in the response) and folds titles for 40 sessions, not
+  200. The panel fetch itself times out at 20 s and turns into an error with a
+  retry instead of an eternal loading placeholder. Root cause: on a long-lived
+  store the first `/state` read walked hundreds of session logs, so the panel
+  could stay on 「正在读取…」 for minutes.
+- Version `0.3.0-pm3`.
 
 The vendored plugin is a production dependency of `dsh-plugin-desktop` and is
 injected into every profile by `DESKTOP_SHIPPED_PLUGIN_BUNDLES`.
@@ -51,7 +57,7 @@ npm pack dsh-agent-skill@0.3.0
 tar -xzf dsh-agent-skill-0.3.0.tgz -C src
 # apply the patches to src/package/index.js and src/package/package.json
 cd src/package && npm pack --silent
-cp dsh-agent-skill-0.3.0-pm1.tgz ../../dsh-agent-skill-0.3.0-pm1.tgz
+cp dsh-agent-skill-0.3.0-pm3.tgz ../../dsh-agent-skill-0.3.0-pm3.tgz
 ```
 
 ## Drop this patch when

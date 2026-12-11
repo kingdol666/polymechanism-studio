@@ -18876,10 +18876,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dsh-agent-skill@file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm2.tgz::locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop":
-  version: 0.3.0-pm2
-  resolution: "dsh-agent-skill@file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm2.tgz#../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm2.tgz::hash=4e6d99&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
-  checksum: 10c0/6af0631443c28d399badba3279e0b94815832829c8b38d0200aaea33eb95d35b6bd3f2687fe85ad4603f69c2638602362090320a7a989ff1f90b5da15b6ccd25
+"dsh-agent-skill@file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm3.tgz::locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop":
+  version: 0.3.0-pm3
+  resolution: "dsh-agent-skill@file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm3.tgz#../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm3.tgz::hash=ac01e3&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
+  checksum: 10c0/60e5340bd8a17a5eae84839ed4b3b63c28b17cde4b619a452d56b5ffa72f75bdbc005f04c79fec4517814a185e745627f25a64486621bce0842b240669c203c0
   languageName: node
   linkType: hard
 
@@ -19882,7 +19882,7 @@ __metadata:
     builder-util: "npm:26.15.3"
     class-variance-authority: "npm:^0.7.1"
     clsx: "npm:^2.1.1"
-    dsh-agent-skill: "file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm2.tgz"
+    dsh-agent-skill: "file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm3.tgz"
     dsh-cite-verify: "npm:0.2.3"
     dsh-cognition-engine: "file:../vendor/dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz"
     dsh-community-market: "npm:0.1.0-dev.0"

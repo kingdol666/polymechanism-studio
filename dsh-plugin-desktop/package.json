@@ -348,7 +348,7 @@
     "@deepseek-ai/schemastery": "^3.18.5",
     "@perrylink/dsh-research-core": "0.1.6",
     "adm-zip": "^0.6.0",
-    "dsh-agent-skill": "file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm2.tgz",
+    "dsh-agent-skill": "file:../vendor/dsh-agent-skill/dsh-agent-skill-0.3.0-pm3.tgz",
     "dsh-cite-verify": "0.2.3",
     "dsh-cognition-engine": "file:../vendor/dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz",
     "dsh-community-market": "0.1.0-dev.0",
