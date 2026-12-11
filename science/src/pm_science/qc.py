@@ -181,8 +181,12 @@ def qc_series(
         second = np.diff(yv, 2)
         noise = float(np.median(np.abs(second))) / (0.6745 * math.sqrt(6.0)) if second.size else 0.0
         snr = span / noise if noise > 0 else float("inf")
+        # Integer-quantised exports produce a zero noise floor; an infinite
+        # SNR would serialise as bare Infinity and break the host's JSON
+        # parser (observed on DMA E' columns). Report it as null instead.
         stats.update({"yMin": float(yv.min()), "yMax": float(yv.max()),
-                      "span": span, "noise": noise, "snr": snr})
+                      "span": span, "noise": noise,
+                      "snr": snr if math.isfinite(snr) else None})
         add("snr", _PASS if snr >= 20 else (_WARN if snr >= 8 else _FAIL),
             round(snr, 1) if np.isfinite(snr) else None, ">=20 pass / >=8 warn",
             f"{y_name} 动态范围/噪声 = {snr:.1f}")

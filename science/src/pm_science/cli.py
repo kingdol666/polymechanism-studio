@@ -462,8 +462,9 @@ def _tga(args: dict[str, object]) -> dict[str, object]:
         mass_unit=str(args.get("massUnit", "percent")),
         heating_rate_c_per_min=None if args.get("heatingRateCPerMin") is None else float(args["heatingRateCPerMin"]),
         onset_fraction=float(args.get("onsetFraction", 0.05)),
-        atmosphere=None if args.get("atmosphere") is None else str(args.get("atmosphere")),
+        atmosphere=None if args.get("atmosphere") is None else str(args["atmosphere"]),
         time_s=None if time is None else _array(time),
+        time_unit=str(args.get("timeUnit", "s")),
     )
 
 

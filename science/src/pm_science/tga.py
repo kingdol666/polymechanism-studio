@@ -26,6 +26,7 @@ def tga_analyze(
     onset_fraction: float = 0.05,
     atmosphere: str | None = None,
     time_s: np.ndarray | None = None,
+    time_unit: str = "s",
 ) -> dict[str, object]:
     """Analyse one TGA trace.
 
@@ -35,10 +36,14 @@ def tga_analyze(
     @param heating_rate_c_per_min - optional rate for %/min DTG conversion.
     @param onset_fraction - fraction of the total mass loss used for the onset.
     @param atmosphere - optional label copied to the result.
-    @param time_s - optional time vector (s); when given, DTG uses dm/dt, which
+    @param time_s - optional time vector; when given, DTG uses dm/dt, which
         is the correct axis for isothermal holds with repeated temperatures.
+    @param time_unit - s (default) or min; declares the time vector's unit so
+        %/min DTG is scaled correctly whichever column the vendor exports.
     @returns onset/DTG/residue/steps plus QC.
     """
+    if time_unit not in ("s", "min"):
+        raise ValueError("time_unit must be 's' or 'min'")
     x = np.asarray(temperature_c, dtype=float)
     y = np.asarray(mass, dtype=float)
     time = None if time_s is None else np.asarray(time_s, dtype=float)
@@ -115,7 +120,9 @@ def tga_analyze(
             continue
         peak_rate = float(negative[int(index)])
         if time is not None:
-            per_min = peak_rate * 60.0
+            # The derivative is per one time unit of the supplied column;
+            # vendors export either seconds (Netzsch default) or minutes.
+            per_min = peak_rate * 60.0 if time_unit == "s" else peak_rate
             per_c = per_min / float(heating_rate_c_per_min) if heating_rate_c_per_min else None
         else:
             per_c = peak_rate
@@ -144,8 +151,9 @@ def tga_analyze(
             "heatingRateCPerMin": heating_rate_c_per_min,
             "atmosphere": atmosphere,
             "onsetFraction": onset_fraction,
+            "timeUnit": time_unit,
         },
         "qc": qc_series("tga", x, percent),
         "quality": {"points": int(x.size), "temperatureRangeC": [float(x[0]), float(x[-1])],
-                    "timeBased": time is not None},
+                    "timeBased": time is not None, "timeUnit": time_unit},
     }

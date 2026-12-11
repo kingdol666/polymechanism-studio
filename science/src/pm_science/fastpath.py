@@ -72,7 +72,7 @@ _ARG_MAP: dict[str, dict[str, str]] = {
     "saxs_pro": {"maxPeaks": "max_peaks", "qcKind": "qc_kind"},
     "tga": {"massUnit": "mass_unit", "heatingRateCPerMin": "heating_rate_c_per_min",
             "onsetFraction": "onset_fraction", "atmosphere": "atmosphere",
-            "timeColumn": "time_column"},
+            "timeColumn": "time_column", "timeUnit": "time_unit"},
     "dma": {"plateauRangeC": "plateau_range_c", "densityKgM3": "density_kg_m3",
             "lossColumn": "loss_column", "tanDeltaColumn": "tan_delta_column"},
 }

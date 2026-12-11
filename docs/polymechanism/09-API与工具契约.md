@@ -170,7 +170,9 @@ pm_mechanism_screen
                 dataPath:{type:'string',required:true},              // 工作区正交实验 CSV（条件列 + 响应列）
                 hypotheses:{type:'string',required:true},            // JSON 数组：{id,name,rationale,terms:[{response,form,factors}],predictions?}
                 requiredResponses:{type:'string[]'},                 // 每个机理必须解释的响应；缺失即判未覆盖
-                uncertaintyColumn?:string, minR2?:number }
+                uncertaintyColumn?:string, minR2?:number, minAdjR2?:number }
+  // minAdjR2 默认 0.6；小样本（n≤6 的配方序列）应显式降低（如 0.2），否则任何机理都无法存活，
+  // 筛选退化为"全淘汰 + 排名"。有效阈值在 analysis.options 回显。
   // 对每个候选机理逐响应拟合（linear/interaction/quadratic/log/power/exp/arrhenius），
   // 按 R²/adjR²/AICc/方向一致/覆盖率给出 explainsAll 与排名；输出淘汰原因、
   // 两两判别实验建议与缺口。结果归档并自动登记证据（record 默认 true）。
@@ -218,6 +220,7 @@ pm_tga_analyze
                 dataPath:{type:'string',required:true},              // 温度 °C, 质量 % 或 mg
                 temperatureColumn?:string, massColumn?:string,
                 massUnit?:'percent'|'mg', heatingRateCPerMin?:number,
+                timeColumn?:string, timeUnit?:'s'|'min',              // 厂商按分钟导出时必须给 min，否则 %/min 高 60×
                 onsetFraction?:number, atmosphere?:string }
   // 总失重 5% 交点 onset；DTG 峰 Td；残余质量；分步失重（最多 5 步）；内嵌 QC。
   returns: { analysis:{onsetC,tdC,residuePercent,massLossPercent,steps,conditions,qc}, evidence, artifactPath }

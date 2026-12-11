@@ -830,6 +830,41 @@ def main() -> int:
         and tga["onsetC"] is not None and 330.0 < tga["onsetC"] < 390.0
     )
 
+    # 29b) TGA time-unit honesty: a minute-unit column must give the same %/min
+    # as the equivalent seconds column (2.6.4 fixed a silent 60x scaling).
+    tga_min_time = (tga_t - tga_t[0]) / 10.0
+    tga_by_minutes = tga_analyze(tga_t, tga_m, heating_rate_c_per_min=10.0,
+                                 time_s=tga_min_time, time_unit="min")
+    tga_by_seconds = tga_analyze(tga_t, tga_m, heating_rate_c_per_min=10.0,
+                                 time_s=tga_min_time * 60.0)
+    checks["tga_time_unit_minutes_matches_seconds"] = (
+        tga_by_minutes["dtgPercentPerMin"] is not None
+        and tga_by_seconds["dtgPercentPerMin"] is not None
+        and abs(tga_by_minutes["dtgPercentPerMin"] - tga_by_seconds["dtgPercentPerMin"])
+        / tga_by_seconds["dtgPercentPerMin"] < 0.05
+        and tga_by_minutes["quality"]["timeUnit"] == "min"
+    )
+
+    # 29c) Integer-quantised signals have a zero noise floor; the QC stats must
+    # report snr null, not Infinity (the host JSON parser rejects Infinity).
+    qc_zero = qc_series("dma", np.linspace(20.0, 120.0, 50),
+                        np.round(np.linspace(1000.0, 1100.0, 50)))
+    checks["qc_zero_noise_snr_is_none"] = (
+        qc_zero["stats"].get("snr") is None
+        and "Infinity" not in json.dumps(qc_zero)
+    )
+
+    # 29d) minAdjR2 is configurable: the same fixture with relaxed thresholds
+    # must yield survivors instead of an all-eliminated ranking (n=5 panels).
+    relaxed = dict(penalty_data)
+    relaxed["options"] = {"requiredResponses": ["crystallinity", "birefringence"],
+                          "minAdjR2": 0.0, "minR2": 0.3}
+    relaxed_result = mechanism_screen(relaxed)
+    checks["mechanism_screen_min_adj_r2_configurable"] = (
+        len(relaxed_result["survivors"]) >= 1
+        and float(relaxed_result["options"]["minAdjR2"]) == 0.0
+    )
+
     # 30) DMA: tanδ peak Tg and rubbery plateau on a synthetic sweep.
     from pm_science.dma import dma_analyze
 

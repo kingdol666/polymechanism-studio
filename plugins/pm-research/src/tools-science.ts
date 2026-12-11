@@ -264,6 +264,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         requiredResponses: { type: 'array', items: { type: 'string' }, description: '每个机理必须解释的响应列；缺失即判为未覆盖' },
         uncertaintyColumn: { type: 'string', description: '可选不确定度列（标准差），用于加权最小二乘' },
         minR2: { type: 'number', description: '单响应最低 R²（默认 0.8）' },
+        minAdjR2: { type: 'number', description: '单响应最低调整 R²（默认 0.6；小样本 n≤6 时建议降到 0.2-0.3，否则任何机理都无法存活）' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
@@ -272,6 +273,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         requiredResponses?: string[]
         uncertaintyColumn?: string
         minR2?: number
+        minAdjR2?: number
       }, exec) {
         const auth = authorize('pm_mechanism_screen', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
@@ -298,6 +300,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           if (args.requiredResponses !== undefined) options.requiredResponses = args.requiredResponses
           if (args.uncertaintyColumn !== undefined) options.uncertaintyColumn = args.uncertaintyColumn
           if (args.minR2 !== undefined) options.minR2 = args.minR2
+          if (args.minAdjR2 !== undefined) options.minAdjR2 = args.minAdjR2
           const result = await runScience('mechanism_screen', {
             columns: dataset.columns,
             rows: dataset.rows,
@@ -479,7 +482,8 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         temperatureColumn: { type: 'string', description: '温度列（°C）' },
         massColumn: { type: 'string', description: '质量列（% 或 mg）' },
         massUnit: { type: 'string', enum: ['percent', 'mg'], description: '质量单位（默认 percent）' },
-        timeColumn: { type: 'string', description: '时间列（s），有等温段时必须给；DTG 用 dm/dt' },
+        timeColumn: { type: 'string', description: '时间列，有等温段时必须给；DTG 用 dm/dt' },
+        timeUnit: { type: 'string', enum: ['s', 'min'], description: '时间列单位（默认 s；厂商按分钟导出时必须给 min，否则 %/min 会高 60×）' },
         heatingRateCPerMin: { type: 'number', description: '升温速率（°C/min），用于 DTG %/min' },
         onsetFraction: { type: 'number', description: '起始失重判据占总失重比例（默认 0.05）' },
         atmosphere: { type: 'string', description: '气氛标签（N2/air/…）' },
@@ -487,7 +491,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; temperatureColumn?: string; massColumn?: string; massUnit?: 'percent' | 'mg'
-        timeColumn?: string; heatingRateCPerMin?: number; onsetFraction?: number; atmosphere?: string
+        timeColumn?: string; timeUnit?: 's' | 'min'; heatingRateCPerMin?: number; onsetFraction?: number; atmosphere?: string
       }, exec) {
         return analyze('pm_tga_analyze', 'tga', {
           ...args,
@@ -499,6 +503,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           mass: series.y,
           ...(series.z === undefined ? {} : { time: series.z }),
           ...(args.massUnit === undefined ? {} : { massUnit: args.massUnit }),
+          ...(args.timeUnit === undefined ? {} : { timeUnit: args.timeUnit }),
           ...(args.heatingRateCPerMin === undefined ? {} : { heatingRateCPerMin: args.heatingRateCPerMin }),
           ...(args.onsetFraction === undefined ? {} : { onsetFraction: args.onsetFraction }),
           ...(args.atmosphere === undefined ? {} : { atmosphere: args.atmosphere }),
