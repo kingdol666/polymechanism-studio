@@ -127,7 +127,15 @@
 - **feat 提交**：`eee6fd3468`（2.6.1 全部能力 + §4.1 两项加固 + 版本 2.6.2 + 驱动脚本）。
 - **安装包**：`PolyMechanism-Studio-2.6.2-x64-Setup.exe`，**384,558,490 B**，SHA-256 `7a5809a84ade012e4173e1d8ab13b846ccc39b5fdf8d592a8ec0f4f3e94c6c6a`。
 - **构建门禁**：dist:win 全门禁——13 文件 **332 passed / 1 skipped**、office runtime 往返、primary runtime smoke、installer verification passed。
-- 发布/更新 E2E 结果见 §4.5（发布后回填）。
+- Release v2.6.2 已发布，GitHub asset digest 一致；2.6.1→2.6.2 应用内更新在 12-09 深夜被中断（后台任务未接续），由 2.6.3 取代。
+
+### 4.5 v2.6.3 发布 + UI 修复实机验证（2026-12-11）
+
+- **修复**：侧栏「新会话」按钮样式跳变——上游 hover 时整体替换内部结构（label ↔ mask+label+快捷键芯片），内部节点 `transition: all` 使每次重渲染重放动画；PM 皮肤现对按钮及全部后代 `transition/animation: none !important`、隐藏快捷键芯片（空闲/悬停像素级一致）、移除与上游竞争的 margin 规则、样式表安装单例（id 幂等）并加回归测试。
+- **feat 提交**：`b421215a01`；notes 提交 `73c8bf76e4`；tag v2.6.3。
+- **安装包**：`PolyMechanism-Studio-2.6.3-x64-Setup.exe`，**384,497,485 B**，SHA-256 `e48a9888ee19e00fe35307e437470852695f4b00d4ca02bac2df667e75e4c08d`；Release v2.6.3 digest 一致（`sha256:e48a9888…`）。
+- **实机验证（安装 2.6.3）**：FileVersion 2.6.3；`/pm/health` 48 工具；按钮 48 次采样 1 个状态 0 翻转、label mask `transition: none`、快捷键 chip `display:none`、`<style>` 仅 1 个。
+- **发现（更新器缓存）**：手动检查在 v2.6.3 发布后仍返回 "2.6.2 已可用"（`~/.pmstudio/updates/state.json` 的 `lastNotifiedVersion` 陈旧，手动检查未绕过缓存）——本轮改用静默安装完成升级；更新器缓存缺陷列入后续修复。
 
 ## 5. 结论
 

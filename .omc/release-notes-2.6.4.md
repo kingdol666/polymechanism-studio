@@ -30,11 +30,11 @@ PLA/phSQ 论文四条主张在 2.6.3 实机会话中已全部复现：t½@135 °
 
 ## 安装包
 
-| 门禁 | dist:win 全门禁（构建后回填） |
+| 门禁 | dist:win 全门禁：**332 passed / 1 skipped**、primary runtime 验证、installer verification passed |
 | --- | --- |
 
 | 项 | 值 |
 | --- | --- |
 | 文件 | `PolyMechanism-Studio-2.6.4-x64-Setup.exe` |
-| 大小 | — B |
-| SHA-256 | —（构建后回填） |
+| 大小 | 384,537,471 B |
+| SHA-256 | `7668be365d0f0b0241b2da02a1558499b65581c142404f5a4871a1a3c352a405` |
