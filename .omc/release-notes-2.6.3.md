@@ -31,8 +31,11 @@ OpenAlex 故障（5xx）时 `pm_literature_search` 原会直接失败。现在�
 
 ## 安装包
 
+
+| 门禁 | dist:win 全门禁：13 文件 **332 passed / 1 skipped**、installer verification passed |
+
 | 项 | 值 |
 | --- | --- |
 | 文件 | `PolyMechanism-Studio-2.6.3-x64-Setup.exe` |
-| 大小 | — B |
-| SHA-256 | —（构建后回填） |
+| 大小 | 384,497,485 B |
+| SHA-256 | `e48a9888ee19e00fe35307e437470852695f4b00d4ca02bac2df667e75e4c08d` |
