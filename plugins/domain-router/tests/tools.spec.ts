@@ -83,7 +83,7 @@ describe('domain tools', () => {
       },
     })
     expect([...registered.keys()].sort()).toEqual([
-      'domain_list', 'domain_recall', 'domain_remember', 'domain_route', 'domain_scope',
+      'domain_bootstrap', 'domain_list', 'domain_recall', 'domain_remember', 'domain_route', 'domain_scope',
     ])
 
     const exec = {
@@ -142,5 +142,59 @@ describe('domain tools', () => {
 
     const badDomain = await call('domain_scope', { domain: 'missing' })
     expect((badDomain.error as Record<string, unknown>)?.code).toBe('DOMAIN_NOT_FOUND')
+  })
+
+  it('bootstraps one template domain, sets it active, and stays idempotent', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'domain-bootstrap-'))
+    roots.push(root)
+    const workspace = join(root, 'ws')
+    const home = join(root, 'home')
+    await mkdir(workspace, { recursive: true })
+    const registered = new Map<string, FakeTool>()
+    const fakeTools = {
+      register(tool: FakeTool) {
+        registered.set((tool as unknown as { name: string }).name, tool)
+        return () => {}
+      },
+      get() { return undefined },
+    }
+    const fakeCtx = {
+      inject(_names: string[], mount: (scope: { tools: typeof fakeTools }) => void) { mount({ tools: fakeTools }) },
+      effect(fn: () => void) { fn() },
+    } as unknown as Context
+    registerDomainTools(fakeCtx, {
+      homeDir: home,
+      expertPresets: new Set(),
+      workspaceRegistry: {
+        resolveByPath: async path => path === workspace ? { id: 'workspace-1', path: workspace } : undefined,
+      },
+    })
+    const tool = registered.get('domain_bootstrap')
+    if (tool === undefined) throw new Error('missing domain_bootstrap')
+    const exec = {
+      agent: { session: { header: { cwd: workspace } } },
+      signal: new AbortController().signal,
+    } as unknown as ToolRunContext
+
+    const escaped = parse(await tool.execute({ name: 'PLA', kbRoot: '../outside' }, exec))
+    expect((escaped.error as Record<string, unknown>)?.code).toBe('KB_ROOT_OUTSIDE_WORKSPACE')
+
+    const created = parse(await tool.execute({ name: 'PLA 结晶', keywords: ['PLA', 'phSQ'] }, exec))
+    expect(created.ok).toBe(true)
+    expect(created.created).toBe(true)
+    expect((created.domain as Record<string, unknown>)?.id).toBe('pla')
+    expect((created.domain as Record<string, unknown>)?.name).toBe('PLA 结晶')
+    expect(created.activeDomain).toBe('pla')
+    expect((await readState(workspace))?.domain).toBe('pla')
+    const domainFile = JSON.parse(await (await import('node:fs/promises')).readFile(join(workspace, 'domains', 'pla', 'domain.json'), 'utf8'))
+    expect(domainFile.kbRoot).toBe('.kb-papers')
+    expect(domainFile.defaultKind).toBe('all')
+    const registryFile = JSON.parse(await (await import('node:fs/promises')).readFile(join(workspace, 'domains', 'registry.json'), 'utf8'))
+    expect(registryFile.defaultDomain).toBe('pla')
+
+    const again = parse(await tool.execute({ id: 'other', name: 'Other' }, exec))
+    expect(again.ok).toBe(true)
+    expect(again.created).toBe(false)
+    expect((again.domains as Array<Record<string, unknown>>).map(item => item.id)).toEqual(['pla'])
   })
 })

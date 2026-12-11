@@ -1603,6 +1603,7 @@ function apply(ctx) {
       journal: { type: "string", description: "期刊子串匹配。注意：期刊字段目前只由 Zotero 迁移填充（publicationTitle/journalAbbreviation）；用 kb_ingest 建起来的库里该字段为 NULL，用它过滤通常零命中——想限定来源请改用 authors/year/title。" },
       kind: { type: "string", description: "文件类型：pdf/txt/md/docx；all=不过滤。" },
       section: { type: "string", description: "章节子串匹配（如 Methods、Results、方法）。" },
+      tags: { type: "array", items: { type: "string" }, description: "入库标签精确匹配（doc.tags 的元素，全部命中）；用于知识卡/项目回链。" },
       domain: { type: "string", description: "领域 id（精确匹配）；与 domains 二选一。" },
       domains: { type: "array", items: { type: "string" }, description: "多个领域 id（关联域显式放行时用）。" },
       year: { oneOf: [{ type: "integer", description: "精确年份（如 2024）。" }, { type: "string", description: "年份比较式（如 \">=2020\"）。" }], description: "年份过滤。" },
@@ -1623,6 +1624,7 @@ function apply(ctx) {
       force: { type: "boolean", description: "true 时强制重新解析并重新编码向量（默认 false）。" },
       metadata_only: { type: "boolean", description: "true 时只刷新元数据（重抽标题/作者/年份/期刊/DOI，秒级；不重切块、不重嵌入；内容已变的文件不动）。" },
       rebuild: { type: "boolean", description: "true 时原地重灌库内全部已入库文档（路径取自库内，可省略 paths）。大批量会自动转后台并返回 job_id。" },
+      tags: { type: "array", items: { type: "string" }, description: "给本批文档打标签（去重保序，单标签 ≤64 字符、最多 32 个）；省略时保留库内已有标签。kb_search 可用 filters.tags 精确过滤。" },
     },
     output: { schema: { type: "json" }, render: withNotes("kb_ingest", renderIngest), presentationMeta: ingestMeta },
     timeoutMs: 1800000,
@@ -1632,6 +1634,7 @@ function apply(ctx) {
       const base = {
         kb_root: context.root,
         ...(context.domain === undefined ? {} : { domain: context.domain }),
+        ...(Array.isArray(args.tags) && args.tags.length > 0 ? { tags: args.tags } : {}),
         force: args.force === true,
         metadata_only: args.metadata_only === true,
         rebuild: args.rebuild === true,

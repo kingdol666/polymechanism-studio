@@ -119,6 +119,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'grep',
       'pwsh',
       'todo_write',
+      'domain_bootstrap',
       'domain_route',
       'domain_scope',
       'domain_list',
@@ -160,6 +161,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pyenv_discover',
       'pyenv_create',
       'pyenv_install',
+      'domain_bootstrap',
       'domain_route',
       'domain_scope',
       'domain_list',
@@ -201,6 +203,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pyenv_install',
       'pyenv_uninstall',
       'pyenv_remove',
+      'domain_bootstrap',
       'domain_route',
       'domain_scope',
       'domain_list',
@@ -253,6 +256,8 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'read',
       'write',
       'todo_write',
+      'pm_evidence_record',
+      'domain_bootstrap',
       'domain_route',
       'domain_scope',
       'domain_list',
@@ -403,6 +408,32 @@ const UPGRADE_RESEARCH_261: Readonly<Record<string, {
   },
 })
 
+/** 2.6.x -> 2.7.0 research round: one-step domain bootstrap for every
+ * research expert, and the evidence ledger for the literature expert (the
+ * permission matrix already allowed it; the whitelist was the gap). Same
+ * pristine-subset gate as the earlier stages. */
+const UPGRADE_RESEARCH_270: Readonly<Record<string, {
+  readonly tools: readonly string[]
+  readonly skills: readonly string[]
+}>> = Object.freeze({
+  physicist: {
+    tools: ['domain_bootstrap'],
+    skills: [],
+  },
+  characterization: {
+    tools: ['domain_bootstrap'],
+    skills: [],
+  },
+  modeler: {
+    tools: ['domain_bootstrap'],
+    skills: [],
+  },
+  literature: {
+    tools: ['pm_evidence_record', 'domain_bootstrap'],
+    skills: [],
+  },
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -437,6 +468,7 @@ function upgradeAgentStore(
     const extension = UPGRADE_MECHANISM_SCREEN[blueprint.name] ?? []
     const analysis = UPGRADE_CHARACTERIZATION[blueprint.name]
     const research = UPGRADE_RESEARCH_261[blueprint.name]
+    const research270 = UPGRADE_RESEARCH_270[blueprint.name]
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -453,7 +485,10 @@ function upgradeAgentStore(
     const hasResearch = research === undefined || (
       research.tools.every(tool => existingTools.includes(tool))
       && research.skills.every(skill => existingSkills.includes(skill)))
-    if (already25 && hasExtension && hasAnalysis && hasResearch) continue
+    const hasResearch270 = research270 === undefined || (
+      research270.tools.every(tool => existingTools.includes(tool))
+      && research270.skills.every(skill => existingSkills.includes(skill)))
+    if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -536,6 +571,20 @@ function upgradeAgentStore(
         changed = true
       } else {
         logger?.info(`agent team: ${blueprint.name} has a customized whitelist; research tools not added`)
+      }
+    }
+
+    if (research270 !== undefined && !hasResearch270) {
+      const priorTools = blueprint.tools.filter(tool => !research270.tools.includes(tool))
+      const priorSkills = blueprint.skills.filter(skill => !research270.skills.includes(skill))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+        && nextSkills.every(skill => priorSkills.includes(skill))
+      if (stillPristine) {
+        for (const tool of research270.tools) if (!nextTools.includes(tool)) nextTools.push(tool)
+        for (const skill of research270.skills) if (!nextSkills.includes(skill)) nextSkills.push(skill)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; domain bootstrap/evidence tools not added`)
       }
     }
 

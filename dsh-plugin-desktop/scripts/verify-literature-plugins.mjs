@@ -26,12 +26,17 @@ import { DesktopProfileService } from '../lib/profile-service.js'
 import { createDesktopProfileBoot } from '../lib/profile-context.js'
 
 const BIN_NAME = 'dsh-plugin-desktop-literature-smoke'
-/** Acceptance-pinned research bundles (paper KB + literature library + memory). */
+/** Acceptance-pinned research bundles (paper KB + literature library + memory).
+ * The KB and cognition layers are the vendored PolyMechanism builds — the same
+ * tarballs the desktop ships — so this smoke exercises the patched engine
+ * (domain isolation, tags, notes store) instead of the registry release. */
+const VENDOR_ROOT = fileURLToPath(new URL('../../vendor/', import.meta.url))
+const vendorSpec = entry => `file:${join(VENDOR_ROOT, entry).replace(/\\/g, '/')}`
 const LITERATURE_BUNDLES = Object.freeze({
   'dsh-zotero-skill': '0.5.5',
-  'dsh-kb-rag': '1.6.8',
+  'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz'),
   'dsh-lit-library': '0.2.1',
-  'dsh-cognition-engine': '0.14.0',
+  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz'),
 })
 const KB_TOOLS = Object.freeze([
   'kb_ingest', 'kb_search', 'kb_rag', 'kb_stats', 'kb_fetch',

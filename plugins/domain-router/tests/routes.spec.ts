@@ -182,4 +182,56 @@ describe('domain routes', () => {
     expect(response.status).toBe(409)
     expect(await json(response)).toMatchObject({ ok: false, error: { code: 'DOMAIN_SCHEMA_REQUIRED' } })
   })
+
+  it('bootstraps a domain through the route and stays idempotent', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'domain-routes-bootstrap-'))
+    roots.push(root)
+    const workspace = join(root, 'empty-workspace')
+    const home = join(root, 'home')
+    await mkdir(workspace, { recursive: true })
+    const routes: RegisteredRoute[] = []
+    const options: DomainRouterOptions = {
+      homeDir: home,
+      expertPresets: new Set(),
+      workspaceRegistry: {
+        resolveByPath: async path => path === workspace ? { id: 'workspace-empty', path: workspace } : undefined,
+      },
+    }
+    register(options, routes)
+    const post = (body: unknown) => route(routes, '/api/pm-domain/bootstrap').fetch(new Request(
+      'http://dsh.test/api/pm-domain/bootstrap',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    ))
+    const escaped = await post({ workspace, name: 'Bad', kbRoot: '../outside' })
+    expect(await json(escaped)).toMatchObject({ ok: false, error: { code: 'KB_ROOT_OUTSIDE_WORKSPACE' } })
+    const first = await post({ workspace, name: 'PLA 结晶' })
+    expect(first.status).toBe(200)
+    expect(await json(first)).toMatchObject({ ok: true, created: true, activeDomain: 'pla' })
+    const second = await post({ workspace, name: 'Other' })
+    expect(await json(second)).toMatchObject({ ok: true, created: false })
+  })
+
+  it('ingests selected workspace files through the route and rejects escapes', async () => {
+    const { workspace, options, routes } = await fixture()
+    const calls: Array<Record<string, unknown>> = []
+    options.ingest = async (request) => {
+      calls.push({ workspace: request.workspace, domain: request.domain, paths: [...request.paths] })
+      return { ok: true, totals: { added: request.paths.length } }
+    }
+    await writeFile(join(workspace, 'paper.pdf'), 'fake-pdf', 'utf8')
+    register(options, routes)
+    const post = (body: unknown) => route(routes, '/api/pm-domain/ingest').fetch(new Request(
+      'http://dsh.test/api/pm-domain/ingest',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    ))
+    const ok = await post({ workspace, domain: 'pva', paths: ['paper.pdf'] })
+    expect(ok.status).toBe(200)
+    expect(await json(ok)).toMatchObject({ ok: true, requested: 1 })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.paths).toEqual([join(workspace, 'paper.pdf')])
+
+    const escaped = await post({ workspace, domain: 'pva', paths: ['../outside.pdf'] })
+    expect(escaped.status).toBe(400)
+    expect(await json(escaped)).toMatchObject({ ok: false, error: { code: 'NOTHING_TO_INGEST' } })
+  })
 })

@@ -354,6 +354,38 @@ pm_literature_extract
   returns: { title, sourceRef, recorded:[{evidence,deduped}] }
 ```
 
+### 2.8b 领域注册与知识库（2.7.0）
+
+```ts
+domain_bootstrap                                    // dsh-domain-router
+  parameters: { id?:string, name?:string, description?:string, keywords?:string[],
+                kbRoot?:string /* '.kb-papers' */, notesRoot?:string, makeActive?:boolean /* true */ }
+  returns: { ok, created, domain?, activeDomain, domains[], warnings[] }
+  // 只为 domain_list=[] 的工作区写入 domains/<id>/domain.json + registry.json + .pm-domain/state.json；
+  // 幂等：已有领域时 created=false 且不改动任何文件；kbRoot/notesRoot 必须位于工作区内且不能是工作区根。
+
+kb_ingest                                           // dsh-kb-rag >= 1.6.8-pm3
+  parameters: { ..., tags?:string[] }
+  returns: { ..., totals, files[] }
+  // tags 去重保序、<=32 个、单个 <=64 字符，写入 docs.tags（SQLite schema v6）。
+  // 内容未变（sha256 相同）时也允许只更新 tags；省略 tags 保留库内旧标签。
+
+kb_search / kb_rag filters
+  filters: { ..., tags?:string[] }                  // json_each 精确匹配，全部命中（AND）
+
+pm_kb_note                                          // pm-research
+  parameters: { text:string, title?:string, tags?:string[], projectId?:string, kbRoot?:string }
+  returns: { ok, data:{ path, title, tags, kbIngest, projectId?, evidence? } }
+  // tags 同时写正文头与 kb_ingest；kbRoot 覆盖 active domain 的库目录；
+  // projectId 时把笔记登记为项目证据账本中的 neutral/weak 文件证据（哈希去重）；
+  // pm_evidence_record 不可用或权限拒绝 -> evidence.skipped，笔记写入与索引不受影响。
+
+文献页 HTTP（同源、已认证）
+  POST /api/pm-domain/bootstrap { workspace, id?, name?, ... } -> { created, domains[], activeDomain }
+  POST /api/pm-domain/ingest    { workspace, domain, paths?:string[] }
+       -> { requested, result }   // paths 省略 = 入库该领域全部未入库 PDF；单批上限 200，越界路径被拒绝
+```
+
 ### 2.8a 文献检索与下载（docs 11，G013）
 
 ```ts

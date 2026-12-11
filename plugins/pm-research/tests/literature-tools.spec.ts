@@ -25,7 +25,10 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-function register(kbIngest?: (args: unknown, exec: unknown) => Promise<unknown>): Map<string, RegisteredTool> {
+function register(
+  kbIngest?: (args: unknown, exec: unknown) => Promise<unknown>,
+  evidence?: (args: unknown, exec: unknown) => Promise<unknown>,
+): Map<string, RegisteredTool> {
   const tools = new Map<string, RegisteredTool>()
   const ctx = {
     inject: (_names: string[], callback: (scope: unknown) => void) => {
@@ -33,8 +36,9 @@ function register(kbIngest?: (args: unknown, exec: unknown) => Promise<unknown>)
         tools: {
           register: (tool: RegisteredTool) => { tools.set(tool.name, tool); return () => {} },
           get: (name: string) => {
-            if (name !== 'kb_ingest' || kbIngest === undefined) return undefined
-            return { execute: kbIngest }
+            if (name === 'kb_ingest' && kbIngest !== undefined) return { execute: kbIngest }
+            if (name === 'pm_evidence_record' && evidence !== undefined) return { execute: evidence }
+            return undefined
           },
         },
       })
@@ -192,5 +196,64 @@ describe('literature tool surface', () => {
     expect(result).toMatchObject({ ok: true })
     const kbIngest = (result as { data?: { kbIngest?: { ok?: boolean } } }).data?.kbIngest
     expect(kbIngest?.ok).toBe(true)
+  })
+
+  it('passes tags and kbRoot to kb_ingest and records project evidence when asked', async () => {
+    const ingestCalls: Array<Record<string, unknown>> = []
+    const evidenceCalls: Array<Record<string, unknown>> = []
+    const tools = register(
+      async args => {
+        ingestCalls.push(args as Record<string, unknown>)
+        return { ok: true, added: 1, chunks: 1 }
+      },
+      async args => {
+        evidenceCalls.push(args as Record<string, unknown>)
+        return { ok: true, data: { evidence: { id: 'EV-9' }, deduped: false } }
+      },
+    )
+    const root = await tempRoot()
+    const result = await tools.get('pm_kb_note')!.execute(
+      {
+        text: 'C10 vitrimer t1/2 = 830 min，热定型后晶体完善。',
+        title: 'vitrimer 锚点',
+        tags: ['vitrimer', 'kinetics'],
+        kbRoot: '.kb-papers',
+        projectId: 'PR-9',
+      },
+      execFor(root, 'polymer-literature'),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      data: {
+        tags: ['vitrimer', 'kinetics'],
+        projectId: 'PR-9',
+        evidence: { ok: true, evidenceId: 'EV-9' },
+      },
+    })
+    expect(ingestCalls[0]).toMatchObject({
+      paths: [expect.stringMatching(/literature[\\/]notes/u)],
+      tags: ['vitrimer', 'kinetics'],
+      kb_root: '.kb-papers',
+    })
+    expect(evidenceCalls[0]).toMatchObject({
+      projectId: 'PR-9',
+      polarity: 'neutral',
+      strength: 'weak',
+      sourceType: 'file',
+    })
+    expect(String(evidenceCalls[0]?.claimSupport)).toContain('vitrimer 锚点')
+  })
+
+  it('keeps the note when evidence recording is unavailable or denied', async () => {
+    const tools = register(async () => ({ ok: true, added: 1, chunks: 1 }))
+    const root = await tempRoot()
+    const result = await tools.get('pm_kb_note')!.execute(
+      { text: 'PLA 结晶度 24.8%。', title: 'PLA 锚点', projectId: 'PR-9' },
+      execFor(root, 'polymer-scientist'),
+    )
+    expect(result).toMatchObject({ ok: true })
+    const evidence = (result as { data?: { evidence?: { ok?: boolean; skipped?: string } } }).data?.evidence
+    expect(evidence?.ok).toBe(false)
+    expect(String(evidence?.skipped)).toContain('pm_evidence_record')
   })
 })

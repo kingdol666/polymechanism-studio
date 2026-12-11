@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS docs (
   title TEXT, authors TEXT, year INTEGER, journal TEXT, doi TEXT,
   kind TEXT, sha256 TEXT, size INTEGER, mtime REAL,
   chunk_count INTEGER, indexed_at REAL, zotero_key TEXT, indexed_with TEXT,
-  domain TEXT
+  domain TEXT, tags TEXT
 );
 CREATE TABLE IF NOT EXISTS chunks (
   id INTEGER PRIMARY KEY,
@@ -132,8 +132,9 @@ CREATE INDEX IF NOT EXISTS idx_docs_domain ON docs(domain);
 # v3: chunks.page_start/page_end（PDF 物理页码，证据锚点 → Zotero ?page=N 跳页）；
 # v4: docs.indexed_with（入库时的解析器版本，用于检测"老数据是用旧解析器写的"）。
 # v5: docs.domain（领域隔离主键；旧行 NULL = 未分配）。
+# v6: docs.tags（入库标签 JSON 数组；知识卡/项目回链用）。
 # PRAGMA user_version 记录库结构版本；破坏性变更需新增迁移块（见 docs/MIGRATION.md §4）。
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # 最近一次连接/迁移说明（cmd_stats 等据此给出迁移与健康提示；每次 connect 更新）
 _LAST_CONNECT = {"created": False, "from_version": None, "to_version": None,
@@ -1487,6 +1488,15 @@ def _migrate(db, created):
                 raise
         db.execute("CREATE INDEX IF NOT EXISTS idx_docs_domain ON docs(domain)")
         db.execute("PRAGMA user_version = 5")
+    # v5 -> v6：docs.tags（入库标签 JSON 数组；旧行 NULL = 无标签，不清空已有标签）
+    if cur < 6:
+        try:
+            db.execute("ALTER TABLE docs ADD COLUMN tags TEXT")
+            info["actions"].append("add docs.tags")
+        except sqlite3.OperationalError as ex:
+            if "duplicate column" not in str(ex):
+                raise
+        db.execute("PRAGMA user_version = 6")
     # zotero_key 回填：旧行按 Zotero storage 路径提取附件 key（幂等，只补 NULL）
     n = db.execute(
         "SELECT COUNT(*) AS n FROM docs WHERE zotero_key IS NULL AND path LIKE ?",
@@ -2231,6 +2241,19 @@ def cmd_ingest(req):
     rebuild = bool(req.get("rebuild"))               # 按库内现有路径原地重灌全部文档
     paths = req.get("paths") or []
     domain = req.get("domain") or None
+    # 入库标签：字符串数组，去重保序，单标签截断到 64 字符、最多 32 个。
+    # 只在下一次入库时写入/合并；省略时保留库里已有标签（COALESCE）。
+    raw_tags = req.get("tags")
+    tags = None
+    if isinstance(raw_tags, (list, tuple)):
+        cleaned = []
+        for item in raw_tags:
+            if not isinstance(item, str):
+                continue
+            tag = item.strip()[:64]
+            if tag and tag not in cleaned:
+                cleaned.append(tag)
+        tags = cleaned[:32]
     progress_path = req.get("progress_path")   # 异步任务专用：后台进程逐文件回写进度
     db = connect(kb_root)
     if rebuild and not paths:
@@ -2304,7 +2327,7 @@ def cmd_ingest(req):
                 if metadata_only:
                     _refresh_meta_file(db, f, files, totals)
                 else:
-                    _ingest_file(db, f, force, files, totals, domain=domain)
+                    _ingest_file(db, f, force, files, totals, domain=domain, tags=tags)
                 processed += 1
                 # 逐文件 commit：把 SQLite 写锁窗口从"整批"缩到"单文件+嵌入"，
                 # 避免异步入库运行期间同库的一切命令（含只读）在 connect 处撞锁
@@ -2459,14 +2482,15 @@ def _embed_new_chunks(db, doc_id):
     return len(rows)
 
 
-def _ingest_file(db, f, force, files, totals, meta=None, domain=None):
+def _ingest_file(db, f, force, files, totals, meta=None, domain=None, tags=None):
     t0 = time.time()
     entry = {"path": str(f)}
+    tags_json = json.dumps(tags, ensure_ascii=False) if tags else None
     try:
         data = f.read_bytes()
         sha = hashlib.sha256(data).hexdigest()
         key = str(f.resolve())
-        row = db.execute("SELECT id, sha256, domain FROM docs WHERE path = ?", (key,)).fetchone()
+        row = db.execute("SELECT id, sha256, domain, tags FROM docs WHERE path = ?", (key,)).fetchone()
         if row is not None and row["sha256"] == sha and not force:
             n = db.execute(
                 "SELECT COUNT(*) AS n FROM chunks WHERE doc_id = ?", (row["id"],)).fetchone()["n"]
@@ -2475,6 +2499,11 @@ def _ingest_file(db, f, force, files, totals, meta=None, domain=None):
                 db.execute("UPDATE docs SET domain = ? WHERE id = ?", (domain, row["id"]))
                 db.execute("DELETE FROM cache")
                 entry["domain"] = domain
+            # 标签同理：显式传入时覆盖，省略时保留旧标签。
+            if tags_json is not None and tags_json != (row["tags"] or None):
+                db.execute("UPDATE docs SET tags = ? WHERE id = ?", (tags_json, row["id"]))
+                db.execute("DELETE FROM cache")
+                entry["tags"] = tags
             # 补齐历史缺失的向量：模型不可用时入库不会建向量，而增量入库会跳过内容未变的文件，
             # 所以"修好环境后重跑 kb_ingest"以前永远补不回来（只能 rebuild=true 全量重灌，
             # 312 篇约 322 s）——见 issue #2。向量齐全时这只是一条 SELECT，代价可忽略。
@@ -2528,10 +2557,10 @@ def _ingest_file(db, f, force, files, totals, meta=None, domain=None):
             db.execute(
                 "UPDATE docs SET title=?,authors=?,year=?,journal=?,doi=?,kind=?,"
                 "sha256=?,size=?,mtime=?,chunk_count=?,indexed_at=?,zotero_key=?,"
-                "indexed_with=?,domain=COALESCE(?,domain) WHERE id=?",
+                "indexed_with=?,domain=COALESCE(?,domain),tags=COALESCE(?,tags) WHERE id=?",
                 (title, authors, year, journal, doi, f.suffix.lower().lstrip("."),
                  sha, st.st_size, st.st_mtime, len(chunks), time.time(), zotero_key,
-                 PARSER_TOKEN, domain, row["id"]))
+                 PARSER_TOKEN, domain, tags_json, row["id"]))
             doc_id = row["id"]
             db.execute("DELETE FROM vecs WHERE chunk_id IN "
                        "(SELECT id FROM chunks WHERE doc_id = ?)", (doc_id,))
@@ -2540,11 +2569,11 @@ def _ingest_file(db, f, force, files, totals, meta=None, domain=None):
         else:
             cur = db.execute(
                 "INSERT INTO docs(path,title,authors,year,journal,doi,kind,sha256,"
-                "size,mtime,chunk_count,indexed_at,zotero_key,indexed_with,domain) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "size,mtime,chunk_count,indexed_at,zotero_key,indexed_with,domain,tags) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (key, title, authors, year, journal, doi, f.suffix.lower().lstrip("."),
                  sha, st.st_size, st.st_mtime, len(chunks), time.time(), zotero_key,
-                 PARSER_TOKEN, domain))
+                 PARSER_TOKEN, domain, tags_json))
             doc_id = cur.lastrowid
             status = "added"
         db.executemany(
@@ -2641,6 +2670,14 @@ def build_where(filters):
     if scope:
         where.append("d.domain IN (%s)" % ",".join("?" * len(scope)))
         args.extend(scope)
+    # tags：精确匹配 JSON 数组元素（json1 在 Python 内置 SQLite 里始终可用）。
+    tag_filter = filters.get("tags")
+    if isinstance(tag_filter, str) and tag_filter.strip():
+        tag_filter = [tag_filter.strip()]
+    if isinstance(tag_filter, (list, tuple)):
+        for tag in [str(item).strip() for item in tag_filter if str(item).strip()]:
+            where.append("EXISTS (SELECT 1 FROM json_each(d.tags) WHERE json_each.value = ?)")
+            args.append(tag)
     for key, col in FILTER_COLS.items():
         v = filters.get(key)
         if v is None or v == "":

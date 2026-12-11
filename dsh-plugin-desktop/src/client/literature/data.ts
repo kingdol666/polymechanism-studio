@@ -117,3 +117,56 @@ export function fetchOrphans(workspace: string, domain: string): Promise<Orphans
   const query = new URLSearchParams({ workspace, domain })
   return getJson<OrphansResponse>(`/api/pm-domain/orphans?${query.toString()}`)
 }
+
+export interface BootstrapResponse {
+  readonly ok: true
+  readonly workspace: string
+  readonly created: boolean
+  readonly domains: readonly DomainSummary[]
+  readonly activeDomain: string | null
+  readonly warnings: readonly string[]
+}
+
+/** Register one template domain for a workspace that has none. */
+export function bootstrapDomain(workspace: string, name?: string): Promise<BootstrapResponse> {
+  return postJson<BootstrapResponse>('/api/pm-domain/bootstrap', {
+    workspace,
+    ...(name === undefined || name.trim() === '' ? {} : { name: name.trim() }),
+  })
+}
+
+export interface IngestResponse {
+  readonly ok: true
+  readonly workspace: string
+  readonly domain: string
+  readonly requested: number
+  readonly result: unknown
+}
+
+/** Queue workspace files (or, with no paths, every unindexed PDF) into the domain KB. */
+export function ingestDomain(workspace: string, domain: string, paths: readonly string[] = []): Promise<IngestResponse> {
+  return postJson<IngestResponse>('/api/pm-domain/ingest', { workspace, domain, paths })
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const text = await response.text().catch(() => '')
+    let code = `HTTP ${String(response.status)}`
+    try {
+      const parsed = JSON.parse(text) as { error?: { code?: unknown; message?: unknown } }
+      const detail = parsed.error?.message ?? parsed.error?.code
+      if (typeof detail === 'string' && detail !== '') code = `${code}: ${detail.slice(0, 200)}`
+    } catch {
+      if (text !== '') code = `${code}: ${text.slice(0, 200)}`
+    }
+    throw new Error(code)
+  }
+  return await response.json() as T
+}

@@ -58,6 +58,19 @@ export interface LiteratureCopy {
   readonly orphanHint: string
   readonly orphanResults: string
   readonly orphanFiles: string
+  readonly bootstrapAction: string
+  readonly bootstrapRunning: string
+  readonly bootstrapFailed: string
+  readonly bootstrapHint: string
+  readonly ingestTitle: string
+  readonly ingestHint: string
+  readonly ingestPlaceholder: string
+  readonly ingestAction: string
+  readonly ingestRunning: string
+  readonly ingestDone: string
+  readonly ingestQueued: string
+  readonly ingestNothing: string
+  readonly ingestOrphanAction: string
 }
 
 const ZH: LiteratureCopy = Object.freeze({
@@ -116,6 +129,19 @@ const ZH: LiteratureCopy = Object.freeze({
   orphanHint: '只读检查，不会自动入库。',
   orphanResults: '未入库扫描',
   orphanFiles: '个文件',
+  bootstrapAction: '初始化领域',
+  bootstrapRunning: '正在初始化…',
+  bootstrapFailed: '领域初始化失败',
+  bootstrapHint: '将写入 domains/generic-polymer/domain.json 并设为当前领域；之后可手改关键词。',
+  ingestTitle: '批量入库',
+  ingestHint: '输入工作区内的目录或文件（每行一个，可用逗号分隔）；留空则入库全部未入库 PDF。',
+  ingestPlaceholder: '.kb-papers\nD:/data/plastics/2026',
+  ingestAction: '开始入库',
+  ingestRunning: '正在入库…',
+  ingestDone: '已提交',
+  ingestQueued: '已转入后台任务',
+  ingestNothing: '没有可入库的文件',
+  ingestOrphanAction: '一键入库未入库 PDF',
 })
 
 const EN: LiteratureCopy = Object.freeze({
@@ -174,6 +200,19 @@ const EN: LiteratureCopy = Object.freeze({
   orphanHint: 'Read-only check; files are not ingested.',
   orphanResults: 'Unindexed scan',
   orphanFiles: 'files',
+  bootstrapAction: 'Initialise domain',
+  bootstrapRunning: 'Initialising…',
+  bootstrapFailed: 'Domain initialisation failed',
+  bootstrapHint: 'Writes domains/generic-polymer/domain.json and makes it the active domain; edit keywords later.',
+  ingestTitle: 'Bulk ingest',
+  ingestHint: 'Workspace directories or files, one per line (comma-separated also works); leave empty to ingest every unindexed PDF.',
+  ingestPlaceholder: '.kb-papers\nD:/data/plastics/2026',
+  ingestAction: 'Start ingest',
+  ingestRunning: 'Ingesting…',
+  ingestDone: 'Submitted',
+  ingestQueued: 'Moved to a background job',
+  ingestNothing: 'Nothing to ingest',
+  ingestOrphanAction: 'Ingest unindexed PDFs',
 })
 
 /** Pick the copy set for the active locale. */

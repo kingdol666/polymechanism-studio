@@ -8,9 +8,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { ArrowUpRight, BookOpen, Database, FileText, Search, SlidersHorizontal } from 'lucide-react'
 import { literatureCopy, type LiteratureCopy } from './copy.ts'
 import {
+  bootstrapDomain,
   fetchDomains,
   fetchLiterature,
   fetchOrphans,
+  ingestDomain,
   setActiveDomain as persistActiveDomain,
   type DomainSummary,
   type KbDoc,
@@ -174,6 +176,12 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
   const [warnings, setWarnings] = useState<readonly string[]>([])
   const [orphans, setOrphans] = useState<OrphanResult | null>(null)
   const [orphanLoading, setOrphanLoading] = useState(false)
+  const [bootstrapLoading, setBootstrapLoading] = useState(false)
+  const [bootstrapError, setBootstrapError] = useState('')
+  const [ingestInput, setIngestInput] = useState('')
+  const [ingestLoading, setIngestLoading] = useState(false)
+  const [ingestNotice, setIngestNotice] = useState('')
+  const [ingestError, setIngestError] = useState('')
   const selectionEpoch = useRef(0)
   const persistQueue = useRef<Promise<void>>(Promise.resolve())
   const orphanRequest = useRef(0)
@@ -368,6 +376,45 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
       .catch(cause => setPdfFailure(pdfFailureOf(cause, copy)))
   }
 
+  const runBootstrap = (): void => {
+    if (workspace === '' || bootstrapLoading) return
+    setBootstrapLoading(true)
+    setBootstrapError('')
+    void bootstrapDomain(workspace)
+      .then(() => setDomainRetry(value => value + 1))
+      .catch((cause: unknown) => {
+        setBootstrapError(`${copy.bootstrapFailed}: ${cause instanceof Error ? cause.message : String(cause)}`)
+      })
+      .finally(() => setBootstrapLoading(false))
+  }
+
+  const runIngest = (paths: readonly string[]): void => {
+    if (workspace === '' || currentDomain === undefined || ingestLoading) return
+    const targetWorkspace = workspace
+    const targetDomain = currentDomain.id
+    setIngestLoading(true)
+    setIngestError('')
+    setIngestNotice('')
+    void ingestDomain(targetWorkspace, targetDomain, paths)
+      .then((response) => {
+        if (workspace !== targetWorkspace || activeDomain !== targetDomain) return
+        const raw = response.result as { background?: unknown; job_id?: unknown } | null
+        const queued = typeof raw === 'object' && raw !== null && raw.background === true
+        setIngestNotice(`${queued ? copy.ingestQueued : copy.ingestDone} · ${formatCount(response.requested)} ${copy.orphanFiles}`)
+        setOrphans(null)
+        setLiteratureRetry(value => value + 1)
+      })
+      .catch((cause: unknown) => {
+        setIngestError(`${copy.ingestTitle}: ${cause instanceof Error ? cause.message : String(cause)}`)
+      })
+      .finally(() => setIngestLoading(false))
+  }
+
+  const submitIngest = (): void => {
+    const paths = ingestInput.split(/[\n,]+/u).map(entry => entry.trim()).filter(entry => entry !== '')
+    runIngest(paths)
+  }
+
   const retryFailure = (): void => {
     if (failure?.stage === 'domains') setDomainRetry(value => value + 1)
     else if (failure?.stage === 'literature') setLiteratureRetry(value => value + 1)
@@ -480,6 +527,17 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
           <span className="pm-lit-state-icon" aria-hidden="true"><Database size={20} /></span>
           <h2>{copy.noDomains}</h2>
           <p>{copy.noDomainsDetail}</p>
+          <p className="pm-lit-orphan-hint">{copy.bootstrapHint}</p>
+          <button
+            type="button"
+            className="pm-lit-button"
+            data-testid="pm-lit-bootstrap"
+            disabled={bootstrapLoading}
+            onClick={runBootstrap}
+          >
+            {bootstrapLoading ? copy.bootstrapRunning : copy.bootstrapAction}
+          </button>
+          {bootstrapError !== '' && <p role="alert">{bootstrapError}</p>}
         </div>
       )}
       {failure !== null && <ErrorNotice failure={failure} copy={copy} onRetry={retryFailure} />}
@@ -502,6 +560,17 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
             <span className="pm-lit-number">{formatCount(selectedOrphans.total)}</span>
             <span>{copy.orphanFiles}</span>
             <span className="pm-lit-orphan-hint">{copy.orphanHint}</span>
+            {selectedOrphans.total > 0 && (
+              <button
+                type="button"
+                className="pm-lit-button"
+                data-testid="pm-lit-ingest-orphans"
+                disabled={ingestLoading || selectedOrphans.paths.length === 0}
+                onClick={() => runIngest(selectedOrphans.paths)}
+              >
+                {ingestLoading ? copy.ingestRunning : copy.ingestOrphanAction}
+              </button>
+            )}
           </div>
           {selectedOrphans.paths.length > 0 && (
             <ul className="pm-lit-orphan-paths">
@@ -589,6 +658,34 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
               )}
             </div>
           </div>
+
+          <section className="pm-lit-ingest" aria-label={copy.ingestTitle} data-testid="pm-lit-ingest">
+            <div className="pm-lit-ingest-heading">
+              <strong>{copy.ingestTitle}</strong>
+              <span className="pm-lit-orphan-hint">{copy.ingestHint}</span>
+            </div>
+            <div className="pm-lit-ingest-controls">
+              <textarea
+                className="pm-lit-ingest-paths"
+                value={ingestInput}
+                placeholder={copy.ingestPlaceholder}
+                aria-label={copy.ingestHint}
+                rows={2}
+                onChange={event => setIngestInput(event.target.value)}
+              />
+              <button
+                type="button"
+                className="pm-lit-button"
+                data-testid="pm-lit-ingest-run"
+                disabled={ingestLoading}
+                onClick={submitIngest}
+              >
+                {ingestLoading ? copy.ingestRunning : copy.ingestAction}
+              </button>
+            </div>
+            {ingestNotice !== '' && <p role="status" className="pm-lit-orphan-hint">{ingestNotice}</p>}
+            {ingestError !== '' && <p role="alert" className="pm-lit-orphan-hint">{ingestError}</p>}
+          </section>
 
           <div
             className="pm-lit-table-region"

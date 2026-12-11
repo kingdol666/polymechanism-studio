@@ -26,12 +26,17 @@ import { DesktopProfileService } from '../lib/profile-service.js'
 import { createDesktopProfileBoot } from '../lib/profile-context.js'
 
 const BIN_NAME = 'dsh-plugin-desktop-research-tools-smoke'
-/** Acceptance-pinned research bundles (paper KB + literature library + memory). */
+/** Acceptance-pinned research bundles (paper KB + literature library + memory).
+ * The KB and cognition layers are the vendored PolyMechanism builds — the same
+ * tarballs the desktop ships — so this smoke exercises the patched engine
+ * (domain isolation, tags, notes store) instead of the registry release. */
+const VENDOR_ROOT = fileURLToPath(new URL('../../vendor/', import.meta.url))
+const vendorSpec = entry => `file:${join(VENDOR_ROOT, entry).replace(/\\/g, '/')}`
 const LITERATURE_BUNDLES = Object.freeze({
   'dsh-zotero-skill': '0.5.5',
-  'dsh-kb-rag': '1.6.8',
+  'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz'),
   'dsh-lit-library': '0.2.1',
-  'dsh-cognition-engine': '0.14.0',
+  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz'),
 })
 const KB_TOOLS = Object.freeze([
   'kb_ingest', 'kb_search', 'kb_rag', 'kb_stats', 'kb_fetch',
@@ -325,7 +330,7 @@ try {
       return result
     }
   }
-  const ingested = await callTool('kb_ingest', { paths: [waxsSource, ftirSource] })
+  const ingested = await callTool('kb_ingest', { paths: [waxsSource, ftirSource], tags: ['smoke', 'kb-verify'] })
   process.stdout.write(`verify-research-tools: kb_ingest ${JSON.stringify(ingested)}\n`)
   const added = Number(ingested?.totals?.added ?? ingested?.added ?? 0)
   const updated = Number(ingested?.totals?.updated ?? ingested?.updated ?? 0)
@@ -362,6 +367,17 @@ try {
   if (!(Array.isArray(noteHits.results) && JSON.stringify(noteHits.results).includes('NOTEONLY'))) {
     throw new Error(`kb_search missed the manual note: ${JSON.stringify(noteHits)}`)
   }
+  // Tags land in docs.tags and filter exactly: the note carries ['verify'], the
+  // two source files carry ['smoke','kb-verify'].
+  const taggedHits = await callTool('kb_search', { query: 'FTIRONLY', top_k: 5, filters: { tags: ['kb-verify'] } })
+  if (!(Array.isArray(taggedHits.results) && JSON.stringify(taggedHits.results).includes('FTIRONLY'))) {
+    throw new Error(`kb_search tags filter missed the tagged FTIR document: ${JSON.stringify(taggedHits)}`)
+  }
+  const tagMiss = await callTool('kb_search', { query: 'FTIRONLY', top_k: 5, filters: { tags: ['note-verify'] } })
+  if (Array.isArray(tagMiss.results) && tagMiss.results.length > 0) {
+    throw new Error(`kb_search tags filter leaked an untagged document: ${JSON.stringify(tagMiss)}`)
+  }
+  process.stdout.write('verify-research-tools: kb_ingest tags + filters.tags exact match ok\n')
   const rag = await callTool('kb_rag', { query: 'WAXSONLY crystallinity', top_k: 3 })
   if (!(Array.isArray(rag.evidence) && rag.evidence.length >= 1)) {
     throw new Error(`kb_rag returned no evidence: ${JSON.stringify(rag)}`)
@@ -573,7 +589,9 @@ try {
   await ctx?.fiber.dispose()
   releasePackageResolver?.()
   pnpmRuntime?.dispose()
-  try {
+  if (process.env.VERIFY_KEEP_HOME === '1') {
+    process.stdout.write(`verify-research-tools: kept temp home at ${home}\n`)
+  } else try {
     rmSync(home, { recursive: true, force: true })
   } catch (cleanupCause) {
     // A plugin-held handle may keep the temp profile open past disposal; never

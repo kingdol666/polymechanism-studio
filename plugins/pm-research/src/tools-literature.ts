@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import { actingPreset, canUseTool, type PresetResolver } from './permissions.ts'
-import { ingestKnowledgeBase } from './kb-ingest.ts'
+import { ingestKnowledgeBase, recordNoteEvidence } from './kb-ingest.ts'
 import { renderJson as render, toToolJson } from './tool-json.ts'
 import {
   resolveDataPath,
@@ -273,11 +273,13 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
 
     scope.tools.register(defineTool({
       name: 'pm_kb_note',
-      description: '把用户指定的一段正文手工存入文献知识库：写入 workspace/literature/notes/<时间>-<标题>.txt，再调用 dsh-kb-rag 的 kb_ingest 建立全文索引；随后 kb_search / kb_rag 可立即检索和引用。用于“把这段结论/参数/摘要存进知识库”这类明确指令',
+      description: '把用户指定的一段正文手工存入文献知识库：写入 workspace/literature/notes/<时间>-<标题>.txt，再调用 dsh-kb-rag 的 kb_ingest 建立全文索引（tags 落库、kbRoot 可覆盖域库）；随后 kb_search / kb_rag 可立即检索和引用。传 projectId 时同时把该笔记登记为项目证据账本中的中性弱证据（来源=文件，去重）。用于“把这段结论/参数/摘要存进知识库”这类明确指令',
       parameters: {
         text: { type: 'string', required: true },
         title: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
+        projectId: { type: 'string' },
+        kbRoot: { type: 'string' },
         preset: { type: 'string' },
         actor: { type: 'string' },
       },
@@ -286,6 +288,8 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
         text: string
         title?: string
         tags?: string[]
+        projectId?: string
+        kbRoot?: string
         preset?: string
         actor?: string
       }, exec) {
@@ -304,8 +308,31 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
           const tags = (args.tags ?? []).map(tag => String(tag))
           const header = tags.length === 0 ? '' : `tags: ${tags.join(', ')}\n\n`
           await writeFile(filePath, `${title}\n\n${header}${args.text}\n`, 'utf8')
-          const kbIngest = await ingestKnowledgeBase(scope, exec, filePath)
-          return toToolJson({ ok: true, data: { path: filePath, title, tags, kbIngest } })
+          const kbIngest = await ingestKnowledgeBase(scope, exec, filePath, {
+            tags,
+            ...(args.kbRoot === undefined ? {} : { kbRoot: args.kbRoot }),
+          })
+          const projectId = args.projectId?.trim() ?? ''
+          const evidence = projectId === ''
+            ? undefined
+            : await recordNoteEvidence(scope, exec, {
+                projectId,
+                title,
+                filePath,
+                tags,
+                excerpt: args.text,
+              })
+          return toToolJson({
+            ok: true,
+            data: {
+              path: filePath,
+              title,
+              tags,
+              kbIngest,
+              ...(projectId === '' ? {} : { projectId }),
+              ...(evidence === undefined ? {} : { evidence }),
+            },
+          })
         } catch (cause) {
           return toToolJson(failure(cause))
         }

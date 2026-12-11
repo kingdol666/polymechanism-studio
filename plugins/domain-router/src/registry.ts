@@ -21,7 +21,7 @@ export function statePath(workspace: string): string {
 }
 
 /** Validate the configured directory and the SQLite files it can open. */
-async function insideWorkspace(workspace: string, raw: string): Promise<string | undefined> {
+export async function resolveWorkspaceRoot(workspace: string, raw: string): Promise<string | undefined> {
   if (isAbsolute(raw)) return undefined
   const resolved = resolve(workspace, raw)
   const local = relativeWorkspacePath(workspace, resolved)
@@ -67,13 +67,13 @@ async function parseDomain(
     warnings.push(`${id}: missing kbRoot`)
     return undefined
   }
-  const kbRoot = await insideWorkspace(workspace, kbRaw)
+  const kbRoot = await resolveWorkspaceRoot(workspace, kbRaw)
   if (kbRoot === undefined) {
     warnings.push(`${id}: kbRoot must stay inside the workspace (${kbRaw})`)
     return undefined
   }
   const notesRaw = asString(record.notesRoot)
-  const notesRoot = notesRaw === undefined ? undefined : await insideWorkspace(workspace, notesRaw)
+  const notesRoot = notesRaw === undefined ? undefined : await resolveWorkspaceRoot(workspace, notesRaw)
   if (notesRaw !== undefined && notesRoot === undefined) {
     warnings.push(`${id}: notesRoot must stay inside the workspace (${notesRaw})`)
     return undefined

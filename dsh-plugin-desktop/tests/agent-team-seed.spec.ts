@@ -100,6 +100,7 @@ const TOOLS = [
   'domain_scope',
   'domain_remember',
   'domain_recall',
+  'domain_bootstrap',
   'cognition_context',
   'cognition_recall',
   'cognition_remember',
@@ -293,6 +294,30 @@ describe('seedAgentTeam', () => {
     expect(upgraded.tools).toContain('domain_recall')
     expect(upgraded.tools).not.toContain('cognition_recall')
     expect(upgraded.skills).toContain('domain-routing')
+  })
+
+  it('adds domain bootstrap + literature evidence tools to a pristine 2.6.x store', async () => {
+    const dir = home()
+    await seedAgentTeam(dir, TOOLS, SKILLS)
+    const file = join(dir, 'agent-skill', 'agents.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    for (const agent of store.agents) {
+      if (agent.name === 'reviewer') continue
+      agent.tools = agent.tools.filter((tool: string) => tool !== 'domain_bootstrap' && tool !== 'pm_evidence_record')
+    }
+    writeFileSync(file, JSON.stringify(store, null, 2))
+
+    const result = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(result.upgraded).toContain('physicist')
+    expect(result.upgraded).toContain('literature')
+    const after = JSON.parse(readFileSync(file, 'utf8'))
+    const physics = after.agents.find((agent: { name: string }) => agent.name === 'physicist')
+    const literature = after.agents.find((agent: { name: string }) => agent.name === 'literature')
+    expect(physics.tools).toContain('domain_bootstrap')
+    expect(literature.tools).toContain('domain_bootstrap')
+    expect(literature.tools).toContain('pm_evidence_record')
+    const reviewer = after.agents.find((agent: { name: string }) => agent.name === 'reviewer')
+    expect(reviewer.tools).not.toContain('domain_bootstrap')
   })
 
   it('does not upgrade a customized whitelist', async () => {

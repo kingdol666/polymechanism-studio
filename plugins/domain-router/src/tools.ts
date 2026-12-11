@@ -5,6 +5,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { routeDomains } from './classifier.ts'
+import { bootstrapWorkspaceDomain } from './bootstrap.ts'
 import { readProject, readProjectForDomain } from './projects.ts'
 import { findDomain, loadRegistry } from './registry.ts'
 import { readState, workspaceId, writeState } from './state.ts'
@@ -20,11 +21,22 @@ export const DEFAULT_EXPERT_PRESETS: readonly string[] = Object.freeze([
   'polymer-reviewer',
 ])
 
+/** One KB ingest request issued by the Literature page. */
+export interface DomainIngestRequest {
+  readonly workspace: string
+  readonly domain: string
+  readonly paths: readonly string[]
+}
+
+/** Host-side runner for Literature-page bulk ingest (kb_ingest bridge). */
+export type DomainIngestRunner = (request: DomainIngestRequest, signal: AbortSignal) => Promise<unknown>
+
 /** Options shared by tools, routes, and the guard. */
 export interface DomainRouterOptions {
   readonly homeDir: string
   readonly expertPresets: ReadonlySet<string>
   readonly workspaceRegistry?: WorkspaceRegistryLike
+  readonly ingest?: DomainIngestRunner
 }
 
 interface ExecAgent {
@@ -126,6 +138,52 @@ export function registerDomainTools(ctx: Context, options: DomainRouterOptions):
           activeDomain: active?.id ?? null,
           projectId: state?.projectId ?? null,
           warnings: registry.warnings,
+        })
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'domain_bootstrap',
+      description: '为新工作区一步初始化领域注册：写 domains/<id>/domain.json + registry.json，并设为 active domain（幂等——已有领域时只回报现状，不覆盖）。适用于 domain_list 为空、文献/知识库一直报 DOMAIN_REQUIRED 的情况。',
+      parameters: {
+        id: { type: 'string', description: '领域 id（a-z0-9-，2–64 字符）；省略时由 name 生成，再退化为 generic-polymer。' },
+        name: { type: 'string', description: '领域显示名（中文可用）；省略时用 id。' },
+        description: { type: 'string' },
+        keywords: { type: 'array', items: { type: 'string' }, description: '领域关键词（≤24 个），用于 domain_route 打分。' },
+        kbRoot: { type: 'string', description: '工作区内知识库目录（默认 .kb-papers）。' },
+        notesRoot: { type: 'string', description: '可选：工作区内笔记库目录（默认不单独建库）。' },
+        makeActive: { type: 'boolean', description: '默认 true：创建后立即设为当前工作区的 active domain。' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render: renderJson },
+      async execute(args, exec) {
+        const workspace = await execWorkspace(exec, options)
+        const bootstrapped = await bootstrapWorkspaceDomain(workspace, options.homeDir, {
+          ...(args.id === undefined ? {} : { id: args.id }),
+          ...(args.name === undefined ? {} : { name: args.name }),
+          ...(args.description === undefined ? {} : { description: args.description }),
+          ...(args.keywords === undefined ? {} : { keywords: args.keywords }),
+          ...(args.kbRoot === undefined ? {} : { kbRoot: args.kbRoot }),
+          ...(args.notesRoot === undefined ? {} : { notesRoot: args.notesRoot }),
+          ...(args.makeActive === undefined ? {} : { makeActive: args.makeActive }),
+        })
+        if (!bootstrapped.ok || bootstrapped.registry === undefined) {
+          const reason = bootstrapped.error ?? { code: 'BOOTSTRAP_FAILED', message: '领域初始化失败' }
+          return json(error(reason.code, reason.message))
+        }
+        const registry = bootstrapped.registry
+        const state = await readState(workspace)
+        const active = activeDomain(registry, state)
+        return json({
+          ok: true,
+          workspace,
+          created: bootstrapped.created,
+          ...(bootstrapped.domain === undefined ? {} : { domain: domainView(bootstrapped.domain) }),
+          activeDomain: active?.id ?? null,
+          domains: registry.domains.map(domainView),
+          warnings: registry.warnings,
+          ...(bootstrapped.created
+            ? { next: '把论文/数据放入 kbRoot 后调用 kb_ingest；用 kb_search 验证；需要更细的域再手改 domains/<id>/domain.json。' }
+            : { note: '工作区已有领域注册，本次未改动。' }),
         })
       },
     }))
