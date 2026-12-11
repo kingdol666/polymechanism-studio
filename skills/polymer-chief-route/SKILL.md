@@ -88,10 +88,21 @@ metadata:
 3. **经验记忆**：可复用的方法/准则用 `domain_remember` 写入（强制 workspace 作用域，
    tags 带 `project:<id>`、`domain:<id>`、`workspace:<hash>`）；下次用 `domain_recall`
    按同组 tags 召回。记忆只能帮助**找证据/避免重复踩坑**，不能替代证据 ID。
-4. **写入纪律**：`domain_remember` 只写“可复用的判断规则/流程经验”，不写一次性
+4. **先用旧知识**：任何新案例开工前，先 `domain_recall`（同域 + 同项目，最近/最相关 5 条）
+   和 `kb_search`（filters.tags 带 `project:<id>` 或 `knowledge-card`）查一次历史知识；
+   brief 里写明“已召回的知识卡/证据”，避免重复推导和重复踩坑。
+5. **写入纪律**：`domain_remember` 只写“可复用的判断规则/流程经验”，不写一次性
    数值、不写未经验证的假设；评审专家只 recall，不 remember；专家不得调用原始
    `cognition_remember/recall`。
-5. **冲突**：记忆与账本冲突时以账本和原始数据为准，并把冲突交给 `reviewer`。
+6. **案例收尾（知识复用闭环）**：`pm_analysis_report` 之后必须沉淀知识，不得只交报告就走：
+   - 协调者（或 physicist）用 `pm_knowledge_propose` 提 1–3 张卡：`kind` 选
+     fact/method/pitfall/decision/edge-candidate；`links.evidenceIds` 填本次证据 ID，
+     `projectId` 回链项目、`domain` 绑定领域；
+   - 派 `reviewer` 用 `pm_knowledge_review` 评审（approve 需写理由）；approve 后系统会自动
+     把卡片写入工作区 `knowledge-cards/` 并 `kb_ingest`（标签 knowledge-card/kind/scope/project），
+     下次 `kb_search` 可复用；
+   - 无证据支撑的“经验”不得提卡；被 reject 的卡保持 rejected，不得绕过评审直接写 KB。
+7. **冲突**：记忆与账本冲突时以账本和原始数据为准，并把冲突交给 `reviewer`。
 
 ## 6. 禁止
 

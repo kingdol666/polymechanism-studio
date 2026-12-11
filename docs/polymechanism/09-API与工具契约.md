@@ -315,9 +315,10 @@ pm_knowledge_propose
     kind:{type:'string',enum:['fact','method','pitfall','decision','edge-candidate'],required:true},
     title:{type:'string',required:true}, body:{type:'string',required:true},   // Markdown
     links:{type:'object',additionalProperties:true},                            // {nodeIds,edgeIds,evidenceIds}
-    projectId:{type:'string'}
+    projectId:{type:'string'}, domain:{type:'string'}
   }
   // 服务端写 origin{taskId,sessionId,agent}，状态 pending；重复标题+内容哈希去重
+  // projectId 必须存在（未知项目 -> PROJECT_NOT_FOUND）；domain/links 原样落卡
   returns: { cardId, status:'pending' }
 
 pm_knowledge_review
@@ -325,7 +326,10 @@ pm_knowledge_review
                 decision:{type:'string',enum:['approve','reject','supersede'],required:true},
                 rationale:{type:'string',required:true} }
   // 仅 polymer-reviewer preset 或人类 UI 可调用（工具级权限）
-  returns: { cardId, status }
+  // approve = RSI 晋升：写 <workspace>/knowledge-cards/<id>-<slug>.txt 并 kb_ingest，
+  // 标签 knowledge-card / kind:<k> / scope:<s> / project:<id> / domain:<id>；
+  // 卡片记录 kbPath / promotedAt；KB 不可用或权限拒绝 -> promotedError（批准仍生效）
+  returns: { card:{...,kbPath?,promotedAt?,promotedError?}, promotion:{ok,path?,skipped?} }
 ```
 
 ### 2.7 门控

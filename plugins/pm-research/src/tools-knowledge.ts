@@ -3,6 +3,7 @@
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PmResearchEngine } from './service.ts'
+import { promoteKnowledgeCard } from './knowledge-promote.ts'
 import { actingPreset, canUseTool, type PresetResolver } from './permissions.ts'
 import { renderJson as render, toToolJson as out } from './tool-json.ts'
 
@@ -55,12 +56,23 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
 
     scope.tools.register(defineTool({
       name: 'pm_knowledge_propose',
-      description: '提议知识卡（RSI 沉淀：事实/方法/陷阱/决策/候选机理边）',
+      description: '提议知识卡（RSI 沉淀：事实/方法/陷阱/决策/候选机理边）。用 links 绑定证据/机理边、projectId 回链来源项目、domain 绑定领域（approve 后自动入库时可检索复用）。',
       parameters: {
         scope: { type: 'string', enum: ['global', 'project', 'agent'], required: true },
         kind: { type: 'string', enum: ['fact', 'method', 'pitfall', 'decision', 'edge-candidate'], required: true },
         title: { type: 'string', required: true },
         body: { type: 'string', required: true },
+        projectId: { type: 'string', description: '来源 PM 项目 id（可选；回链与 KB 标签 project:<id>）。' },
+        domain: { type: 'string', description: '领域 id（可选；approve 后写入 KB 标签 domain:<id>）。' },
+        links: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            nodeIds: { type: 'array', items: { type: 'string' } },
+            edgeIds: { type: 'array', items: { type: 'string' } },
+            evidenceIds: { type: 'array', items: { type: 'string' } },
+          },
+        },
         preset: { type: 'string' },
         actor: { type: 'string' },
       },
@@ -68,11 +80,20 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
       async execute(args, exec) {
         const auth = deny('pm_knowledge_propose', args, exec, resolvePreset)
         if (!auth.ok) return out(auth)
+        if (args.projectId !== undefined && args.projectId.trim() !== '') {
+          const project = await engine.getProject(args.projectId)
+          if (project === undefined) {
+            return out({ ok: false, error: { code: 'PROJECT_NOT_FOUND', message: `project ${args.projectId} not found`, hint: 'create it with pm_project_create' } })
+          }
+        }
         const result = await engine.knowledge().propose({
           scope: args.scope,
           kind: args.kind,
           title: args.title,
           body: args.body,
+          ...(args.links === undefined ? {} : { links: args.links }),
+          ...(args.projectId === undefined || args.projectId.trim() === '' ? {} : { projectId: args.projectId }),
+          ...(args.domain === undefined || args.domain.trim() === '' ? {} : { domain: args.domain }),
         }, auth.actor)
         return out({ ok: true, data: result })
       },
@@ -80,7 +101,7 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
 
     scope.tools.register(defineTool({
       name: 'pm_knowledge_review',
-      description: '审查知识卡（approve/reject；驳回必须给出理由）',
+      description: '审查知识卡（approve/reject；驳回必须给出理由）。approve 时自动把卡片写入工作区 knowledge-cards/ 并调用 kb_ingest（标签 knowledge-card/kind/scope/project），让后续会话可 kb_search 复用；KB 不可用时保留文件并记录 promotedError。',
       parameters: {
         cardId: { type: 'string', required: true },
         decision: { type: 'string', enum: ['approve', 'reject'], required: true },
@@ -97,7 +118,24 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
           if (card === undefined) {
             return out({ ok: false, error: { code: 'NOT_FOUND', message: `card ${args.cardId} not found` } })
           }
-          return out({ ok: true, data: { card } })
+          if (args.decision !== 'approve') return out({ ok: true, data: { card } })
+          const promotion = await promoteKnowledgeCard(scope as unknown as Context, exec, card)
+          const promoted = await engine.knowledge().markPromotion(card.id, {
+            ...(promotion.filePath === undefined ? {} : { kbPath: promotion.filePath }),
+            promotedAt: new Date().toISOString(),
+            ...(promotion.ok ? {} : { promotedError: promotion.skipped ?? 'kb promotion skipped' }),
+          })
+          return out({
+            ok: true,
+            data: {
+              card: promoted ?? card,
+              promotion: {
+                ok: promotion.ok,
+                ...(promotion.filePath === undefined ? {} : { path: promotion.filePath }),
+                ...(promotion.skipped === undefined ? {} : { skipped: promotion.skipped }),
+              },
+            },
+          })
         } catch (cause) {
           return out({
             ok: false,

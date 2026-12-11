@@ -50,6 +50,11 @@ interface PmCardRow {
   readonly body: string
   readonly status: string
   readonly kind: string
+  readonly projectId?: string
+  readonly domain?: string
+  readonly kbPath?: string
+  readonly promotedAt?: string
+  readonly promotedError?: string
   readonly links?: { readonly evidenceIds?: readonly string[] }
 }
 
@@ -419,6 +424,26 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
               <article key={card.id}>
                 <header><code>{card.id}</code><span className="dshDesktopPmWbBadge" data-tone={card.status}>{localize(copy.cardStatuses, card.status)}</span><span>{card.kind}</span></header>
                 <h3>{card.title}</h3><p>{card.body}</p>
+                <dl className="dshDesktopPmWbToolList">
+                  <div>
+                    <dt>{copy.cardSourceProject}</dt>
+                    <dd><code>{card.projectId ?? '—'}</code></dd>
+                  </div>
+                  <div>
+                    <dt>{copy.cardEvidenceCount}</dt>
+                    <dd>{card.links?.evidenceIds?.length ?? 0}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.cardKbState}</dt>
+                    <dd>
+                      {card.kbPath === undefined
+                        ? copy.cardKbPending
+                        : card.promotedError === undefined
+                          ? <>{copy.cardKbArchived} <code>{card.kbPath}</code></>
+                          : <span title={card.promotedError}>{copy.cardKbDegraded}</span>}
+                    </dd>
+                  </div>
+                </dl>
                 <EvidenceLinks state={state} ids={card.links?.evidenceIds} copy={copy} onSelect={inspectEvidence} />
               </article>
             ))}

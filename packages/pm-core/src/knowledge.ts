@@ -12,6 +12,15 @@ export interface KnowledgeCardInput {
   readonly title: string
   readonly body: string
   readonly links?: KnowledgeCard['links'] | undefined
+  readonly projectId?: KnowledgeCard['projectId']
+  readonly domain?: KnowledgeCard['domain']
+}
+
+/** Promotion fields written after an approved card reaches the KB. */
+export interface KnowledgePromotionPatch {
+  readonly kbPath?: string
+  readonly promotedAt?: string
+  readonly promotedError?: string
 }
 
 /** Decision for one review action. */
@@ -115,6 +124,8 @@ export class KnowledgeStore {
         links: input.links ?? {},
         status: 'pending',
         origin: { agent: originAgent, at: new Date().toISOString() },
+        ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+        ...(input.domain === undefined ? {} : { domain: input.domain }),
       }
       items.push(card)
       await this.writeScope(input.scope, items)
@@ -154,6 +165,35 @@ export class KnowledgeStore {
           reviewedBy: reviewer,
           reviewedAt: new Date().toISOString(),
           ...(rationale.length > 0 ? { reviewRationale: rationale } : {}),
+        }
+        current[index] = updated
+        await this.writeScope(scope, current)
+        return updated
+      })
+    }
+    return undefined
+  }
+
+  /**
+   * Record where an approved card landed in the KB. Idempotent; the caller
+   * writes the file first, so a failed index still leaves `promotedError`.
+   * @param cardId - approved card.
+   * @param patch - file path plus promotion outcome.
+   */
+  async markPromotion(cardId: EntityId, patch: KnowledgePromotionPatch): Promise<KnowledgeCard | undefined> {
+    for (const scope of ['global', 'project', 'agent'] as const) {
+      const items = await this.readScope(scope)
+      if (!items.some(card => card.id === cardId)) continue
+      return this.serialize(scope, async () => {
+        const current = await this.readScope(scope)
+        const index = current.findIndex(card => card.id === cardId)
+        if (index < 0) return undefined
+        const existing = current[index] as KnowledgeCard
+        const updated: KnowledgeCard = {
+          ...existing,
+          ...(patch.kbPath === undefined ? {} : { kbPath: patch.kbPath }),
+          ...(patch.promotedAt === undefined ? {} : { promotedAt: patch.promotedAt }),
+          ...(patch.promotedError === undefined ? {} : { promotedError: patch.promotedError }),
         }
         current[index] = updated
         await this.writeScope(scope, current)

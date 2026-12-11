@@ -174,4 +174,13 @@ export interface KnowledgeCard {
   readonly reviewedBy?: string
   readonly reviewedAt?: string
   readonly reviewRationale?: string
+  /** Owning PM project, when the proposer named one (reuse back-link). */
+  readonly projectId?: EntityId
+  /** Domain id the card was minted under (KB tag on promotion). */
+  readonly domain?: string
+  /** Workspace file the approved card was promoted to (knowledge reuse). */
+  readonly kbPath?: string
+  readonly promotedAt?: string
+  /** Why promotion fell back to file-only (KB unavailable, domain unset). */
+  readonly promotedError?: string
 }
