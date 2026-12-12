@@ -59,6 +59,23 @@ async function writeWaxs(root: string): Promise<string> {
   return path
 }
 
+async function writeDsc(root: string): Promise<string> {
+  const dir = join(root, 'data')
+  await mkdir(dir, { recursive: true })
+  const lines = ['temperature_C,heat_flow_mW']
+  for (let i = 0; i < 400; i += 1) {
+    const x = 20 + (200 * i) / 399
+    const step = 0.3 / (1 + Math.exp(-(x - 80) / 6))
+    const peak = 8 * Math.exp(-((x - 165) ** 2) / (2 * 3.5 ** 2))
+    const drift = -0.01 * (x - 120)
+    const noise = 0.01 * Math.sin(i * 2.399)
+    lines.push(`${x.toFixed(4)},${(-(drift + step + peak) + noise).toFixed(6)}`)
+  }
+  const path = join(dir, 'dsc.csv')
+  await writeFile(path, `${lines.join('\n')}\n`, 'utf8')
+  return path
+}
+
 describe('science tools', () => {
   it('runs the real WAXS engine, archives the result, and cites evidence', async () => {
     const root = await tempRoot()
@@ -86,6 +103,35 @@ describe('science tools', () => {
     expect(ledger[0]?.payload).toMatchObject({ analysis: 'pm_waxs_analyze' })
     const { access } = await import('node:fs/promises')
     await expect(access(result.data!.artifactPath)).resolves.toBeUndefined()
+  }, 60_000)
+
+  it('passes the DSC transitionGate override through to the engine', async () => {
+    const root = await tempRoot()
+    const engine = PmResearchEngine.open(join(root, 'pm'))
+    const project = await engine.createProject({ title: 'DSC 判据', question: 'Tg 伪台阶', domain: 'generic-polymer' }, 'test')
+    await writeDsc(root)
+    const dsc = register(engine).get('pm_dsc_analyze')!
+    const exec = execFor(root, 'polymer-characterization')
+    const base = await dsc.execute({
+      projectId: project.id,
+      dataPath: 'data/dsc.csv',
+      polymer: 'pla',
+      heatingRateCPerMin: 10,
+      sampleMassMg: 5,
+    }, exec) as { ok: boolean; data?: { analysis: { glassTransition: { midpoint_c: number } | null } } }
+    expect(base.ok, JSON.stringify(base)).toBe(true)
+    expect(base.data?.analysis.glassTransition?.midpoint_c).toBeCloseTo(80, -0.5)
+
+    const gated = await dsc.execute({
+      projectId: project.id,
+      dataPath: 'data/dsc.csv',
+      polymer: 'pla',
+      heatingRateCPerMin: 10,
+      sampleMassMg: 5,
+      transitionGate: { tgMinAmplitudeSpanFraction: 10 },
+    }, exec) as { ok: boolean; data?: { analysis: { glassTransition: unknown } } }
+    expect(gated.ok, JSON.stringify(gated)).toBe(true)
+    expect(gated.data?.analysis.glassTransition).toBeNull()
   }, 60_000)
 
   it('uses the committed session preset over the model-supplied hint', async () => {

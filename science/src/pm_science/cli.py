@@ -379,6 +379,7 @@ def _dsc(args: dict[str, object]) -> dict[str, object]:
     rate = args.get("heatingRateCPerMin")
     mass = args.get("sampleMassMg")
     tg_range = args.get("tgRangeC")
+    gate = args.get("transitionGate")
     return dsc_analyze(
         _array(args["temperature"]),
         _array(args["heatFlow"]),
@@ -389,6 +390,7 @@ def _dsc(args: dict[str, object]) -> dict[str, object]:
         sample_mass_mg=None if mass is None else float(mass),
         tg_range_c=None if tg_range is None else (float(tg_range[0]), float(tg_range[1])),
         heat_flow_unit=str(args.get("heatFlowUnit", "mW")),
+        transition_gate=gate if isinstance(gate, dict) else None,
     )
 
 

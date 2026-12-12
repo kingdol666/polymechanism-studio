@@ -353,12 +353,26 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         sampleMassMg: { type: 'number', description: '样品质量（mg），换算 J/g 必需' },
         heatFlowUnit: { type: 'string', enum: ['mW', 'mW/mg', 'W/g'], description: '热流单位（默认 mW）；mW/mg 或 W/g 时需 sampleMassMg' },
         tgRangeC: { type: 'array', items: { type: 'number' }, description: '可选 Tg 搜索窗口 [低, 高] °C' },
+        transitionGate: {
+          type: 'object',
+          additionalProperties: false,
+          description: '转变判据覆盖（回滚开关，默认值见 dsc.TRANSITION_GATES）：tgMinAmplitudeNoiseFactor / tgMinAmplitudeSpanFraction / tgMaxWidthC / tgMaxMidShiftC / tgMaxBaselineCurvature / coldMeltingSeparationC',
+          properties: {
+            tgMinAmplitudeNoiseFactor: { type: 'number' },
+            tgMinAmplitudeSpanFraction: { type: 'number' },
+            tgMaxWidthC: { type: 'number' },
+            tgMaxMidShiftC: { type: 'number' },
+            tgMaxBaselineCurvature: { type: 'number' },
+            coldMeltingSeparationC: { type: 'number' },
+          },
+        },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; temperatureColumn?: string; heatFlowColumn?: string; polymer?: string
         deltaH0Jg?: number; endothermSign?: number; heatingRateCPerMin?: number; sampleMassMg?: number
         heatFlowUnit?: 'mW' | 'mW/mg' | 'W/g'; tgRangeC?: number[]
+        transitionGate?: Record<string, number>
       }, exec) {
         return analyze('pm_dsc_analyze', 'dsc', {
           ...args,
@@ -374,6 +388,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           ...(args.sampleMassMg === undefined ? {} : { sampleMassMg: args.sampleMassMg }),
           ...(args.heatFlowUnit === undefined ? {} : { heatFlowUnit: args.heatFlowUnit }),
           ...(args.tgRangeC === undefined ? {} : { tgRangeC: args.tgRangeC }),
+          ...(args.transitionGate === undefined ? {} : { transitionGate: args.transitionGate }),
         }), result => `DSC: Tg ${String((result.glassTransition as { midpoint_c?: unknown } | null)?.midpoint_c)} °C; Tm ${String((result.melting as { peak_c?: unknown } | null)?.peak_c)} °C; ΔHm ${String(result.deltaHmJg)} J/g; Xc ${String(result.crystallinityPercent)} %`, resolvePreset)
       },
     }))

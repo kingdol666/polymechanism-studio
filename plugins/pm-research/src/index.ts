@@ -132,7 +132,8 @@ export function apply(ctx: Context, config: PmResearchConfig = {}): void {
               }
             }
             if (stateMatch !== null) {
-              return engine.projectState(decodeURIComponent(stateMatch[1] ?? ''))
+              const projectId = decodeURIComponent(stateMatch[1] ?? '')
+              return engine.projectState(projectId)
             }
             return { error: 'unknown pm route' }
           }

@@ -116,6 +116,86 @@ def _gaussian_peak(
     }
 
 
+#: Transition-acceptance gates. Exposed as `transitionGate` so a future dataset
+#: can relax them without editing the engine: keys map 1:1 onto the arguments of
+#: `dsc_analyze(transition_gate=...)`.
+TRANSITION_GATES = {
+    # Tg: a step must clear both the noise floor and a fraction of the scan span.
+    "tgMinAmplitudeNoiseFactor": 3.5,
+    "tgMinAmplitudeSpanFraction": 0.008,
+    # A glass transition is a bounded sigmoid; wider fits are peak onsets/drift.
+    "tgMaxWidthC": 20.0,
+    # The fitted midpoint must stay near the two-window contrast maximum.
+    "tgMaxMidShiftC": 2.0,
+    # A narrow, convex "step" is a baseline valley recovering, not a
+    # transition (PLA/phSQ 84-85 C artifact). A broad sigmoid may keep mild
+    # positive curvature from the global baseline fit.
+    "tgMaxBaselineCurvature": 3.0e-5,
+    "tgMaxNarrowConvexWidthC": 3.0,
+    # Cold crystallisation must finish before melting starts (a shoulder that
+    # merges into the melting peak is not a separate transition).
+    "coldMeltingSeparationC": 5.0,
+}
+
+
+def _sigmoid_baseline(x: np.ndarray, offset: float, slope: float, curve: float,
+                      amp: float, mid: float, width: float) -> np.ndarray:
+    """Quadratic drift plus one logistic step (Tg shape)."""
+    dx = x - mid
+    return offset + slope * dx + curve * dx * dx + amp / (1.0 + np.exp(-dx / width))
+
+
+def _fit_step(x: np.ndarray, y: np.ndarray, guess_index: int, half_window: int) -> dict[str, float] | None:
+    """Fit a drift-corrected glass-transition step around one candidate index.
+
+    A baseline drift/valley imitates a step in the two-window contrast (the
+    means differ by slope x window distance), which is how an 80.9-85 C "Tg"
+    appeared on PLA/phSQ scans whose true Tg has the same raw step size as the
+    drift. The fit separates ``amp`` (the sigmoid) from the quadratic baseline;
+    ``amp``, the midpoint shift and the curvature gate acceptance.
+    """
+    lo = max(0, guess_index - 4 * half_window)
+    hi = min(y.size, guess_index + 4 * half_window)
+    if hi - lo < 12:
+        return None
+    xs = x[lo:hi]
+    ys = y[lo:hi]
+    span = float(np.ptp(ys))
+    if span <= 0:
+        return None
+    linear = np.polyfit(xs, ys, 1)
+    quadratic = np.polyfit(xs, ys, 2)
+    p0 = [
+        float(np.mean(ys)),
+        float(linear[0]),
+        float(quadratic[0]),
+        max(span * 0.5, 1e-9),
+        float(x[guess_index]),
+        2.5,
+    ]
+    bounds = (
+        [-np.inf, -1.0, -1.0, 0.0, float(xs[0]), 0.5],
+        [np.inf, 1.0, 1.0, span * 2.0 + 1e-9, float(xs[-1]), 20.0],
+    )
+    try:
+        popt, _ = curve_fit(_sigmoid_baseline, xs, ys, p0=p0, bounds=bounds, maxfev=6000)
+    except Exception:
+        return None
+    offset, slope, curve, amp, mid, width = (float(value) for value in popt)
+    predicted = _sigmoid_baseline(xs, offset, slope, curve, amp, mid, width)
+    sse_fit = float(np.sum((ys - predicted) ** 2))
+    sse_linear = float(np.sum((ys - np.polyval(linear, xs)) ** 2))
+    gain = 1.0 - sse_fit / sse_linear if sse_linear > 1e-18 else 0.0
+    return {
+        "amp": amp,
+        "mid": mid,
+        "width": width,
+        "slope": slope,
+        "curve": curve,
+        "r2Gain": gain,
+    }
+
+
 def dsc_analyze(
     temperature_c: np.ndarray,
     heat_flow_mw: np.ndarray,
@@ -127,6 +207,7 @@ def dsc_analyze(
     sample_mass_mg: float | None = None,
     tg_range_c: tuple[float, float] | None = None,
     heat_flow_unit: str = "mW",
+    transition_gate: dict[str, float] | None = None,
 ) -> dict[str, object]:
     """Analyse one DSC heating scan.
 
@@ -141,8 +222,15 @@ def dsc_analyze(
     @param tg_range_c - optional explicit search window for Tg (°C).
     @param heat_flow_unit - mW (default), mW/mg or W/g; the latter two are
     multiplied by sample_mass_mg so the enthalpy conversion is unchanged.
+    @param transition_gate - optional overrides for TRANSITION_GATES (dataset
+    rollback knob: relax Tg amplitude/width or cold-melting separation).
     @returns transitions, melting enthalpy, crystallinity and quality flags.
     """
+    gates = dict(TRANSITION_GATES)
+    if transition_gate is not None:
+        for key, value in transition_gate.items():
+            if key in gates and isinstance(value, (int, float)) and np.isfinite(value):
+                gates[key] = float(value)
     x = np.asarray(temperature_c, dtype=float)
     raw = np.asarray(heat_flow_mw, dtype=float)
     if x.size != raw.size or x.size < 20:
@@ -211,7 +299,6 @@ def dsc_analyze(
         temp = float(x[int(index)])
         if melting is not None and temp >= melting["peak_c"] - 5.0:
             continue
-        transitions.append({"type": "cold_crystallization", "peak_c": temp})
         # Cold-crystallisation humps are broad and their tails carry a
         # material fraction of ΔHcc. A 3 %-of-height edge truncates that tail
         # (22-sample paper regression: Xc median 2.93 pp too high), while a
@@ -224,7 +311,17 @@ def dsc_analyze(
             noise=noise,
             max_span_c=60.0,
         )
-        if info is not None and (cold_crystallization is None or info["area_mw_deg"] > cold_crystallization["area_mw_deg"]):
+        if info is None:
+            continue
+        # A shoulder that merges into the melting peak (PLA/phSQ 164.9 °C,
+        # Cellulose 159-162 °C) is not a separate cold-crystallisation event:
+        # its integrated endset overlaps the melting onset.
+        if melting is not None and info["right_index"] >= 0:
+            endset = float(x[int(info["right_index"])])
+            if endset > melting["onset_c"] - gates["coldMeltingSeparationC"]:
+                continue
+        transitions.append({"type": "cold_crystallization", "peak_c": temp})
+        if cold_crystallization is None or info["area_mw_deg"] > cold_crystallization["area_mw_deg"]:
             cold_crystallization = {
                 "peak_c": temp,
                 "area_mw_deg": float(info["area_mw_deg"]),
@@ -272,34 +369,45 @@ def dsc_analyze(
             steps.sort(reverse=True)
             # A glass transition settles onto a new plateau; an exothermic
             # onset keeps climbing into its peak. Reject non-plateau steps.
-            best_step = 0.0
-            best_index = None
-            threshold = max(3.5 * noise, 0.004 * float(np.ptp(residual)))
+            threshold = max(
+                gates["tgMinAmplitudeNoiseFactor"] * noise,
+                gates["tgMinAmplitudeSpanFraction"] * float(np.ptp(residual)),
+            )
             for step, index in steps[:6]:
-                if step <= threshold:
+                if step <= 0:
                     break
                 if index + 4 * half_window > x_win.size:
                     continue
                 level_a = float(np.mean(residual_win[index + 2 * half_window:index + 3 * half_window]))
                 level_b = float(np.mean(residual_win[index + 3 * half_window:index + 4 * half_window]))
-                if abs(level_b - level_a) < 0.3 * step:
-                    best_step = step
-                    best_index = index
-                    break
-            if best_index is not None:
-                left = best_index - half_window
-                right = best_index + half_window
-                level = 0.5 * (residual_win[left] + residual_win[right])
-                crossing = best_index
-                for scan in range(left, right):
-                    if (residual_win[scan] - level) * (residual_win[scan + 1] - level) <= 0:
-                        crossing = scan
-                        break
+                if abs(level_b - level_a) >= 0.3 * step:
+                    continue
+                # Drift-corrected amplitude: a linear baseline can produce the
+                # same two-window contrast as a real (weak) Tg. Raw contrast is
+                # only the candidate rank; the sigmoid amplitude is the gate.
+                fit = _fit_step(x_win, residual_win, index, half_window)
+                if fit is None:
+                    continue
+                # The fitted midpoint must sit near the contrast maximum; a wide
+                # dip-recovery fit drifts several degrees away (PLA/phSQ 84-85 C).
+                if abs(fit["mid"] - float(x_win[index])) > gates["tgMaxMidShiftC"]:
+                    continue
+                if fit["curve"] > gates["tgMaxBaselineCurvature"] \
+                        and fit["width"] < gates["tgMaxNarrowConvexWidthC"]:
+                    continue
+                if fit["amp"] < threshold:
+                    continue
+                if fit["width"] > gates["tgMaxWidthC"]:
+                    continue
+                if fit["r2Gain"] < 0.05:
+                    continue
+                mid = float(fit["mid"])
+                half_width = 2.0 * float(fit["width"])
                 tg = {
-                    "midpoint_c": float(x_win[crossing]),
-                    "onset_c": float(x_win[left]),
-                    "end_c": float(x_win[right]),
-                    "step_mw": float(residual_win[right] - residual_win[left]),
+                    "midpoint_c": mid,
+                    "onset_c": max(float(x_win[0]), mid - half_width),
+                    "end_c": min(float(x_win[-1]), mid + half_width),
+                    "step_mw": float(fit["amp"]),
                 }
                 transitions.append({
                     "type": "glass_transition",
@@ -307,6 +415,7 @@ def dsc_analyze(
                     "onset_c": tg["onset_c"],
                     "end_c": tg["end_c"],
                 })
+                break
     transitions.sort(key=lambda row: float(row.get("peak_c", row.get("midpoint_c", 0.0))))
 
     delta_h = None

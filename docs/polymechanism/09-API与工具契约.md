@@ -188,8 +188,14 @@ pm_dsc_analyze
                 endothermSign?:number,                                // -1 吸热向下（默认）/ +1 向上
                 heatingRateCPerMin?:number, sampleMassMg?:number,     // 换算 J/g 必需
                 heatFlowUnit?:'mW'|'mW/mg'|'W/g',                    // mW/mg 与 W/g 需 sampleMassMg
-                tgRangeC?:[number,number] }
-  // 迭代多项式基线 → 熔融峰面积/速率/质量得 ΔHm；Tg 取台阶中点；冷结晶峰一并输出。
+                tgRangeC?:[number,number],
+                transitionGate?:{tgMinAmplitudeNoiseFactor?,tgMinAmplitudeSpanFraction?,tgMaxWidthC?,
+                                 tgMaxMidShiftC?,tgMaxBaselineCurvature?,tgMaxNarrowConvexWidthC?,
+                                 coldMeltingSeparationC?} }          // 判据回滚开关（默认见 dsc.TRANSITION_GATES）
+  // 迭代多项式基线 → 熔融峰面积/速率/质量得 ΔHm。Tg 为「二次基线+logistic 台阶」拟合：
+  // 只有漂移校正后的台阶幅度过门、且中点贴近对比极值、且非窄而凸的基线下陷恢复时才接受
+  // （0-5phSQ/2phSQ 的 80.9-85 °C 伪 Tg 由此拒绝；真 Tg 弱于阈值时报 null，不猜）。
+  // 冷结晶峰的积分结束点必须早于熔融 onset 5 °C，否则视为熔融肩峰而非独立 Tcc。
   returns: { analysis:{transitions,melting,glassTransition,deltaHmJg,deltaHm0Jg,
              crystallinityPercent,conversion,quality}, evidence, artifactPath }
 

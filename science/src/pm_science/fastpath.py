@@ -60,6 +60,7 @@ _ARG_MAP: dict[str, dict[str, str]] = {
         "polymer": "polymer", "deltaH0Jg": "delta_h0_j_g", "endothermSign": "endotherm_sign",
         "heatingRateCPerMin": "heating_rate_c_per_min", "sampleMassMg": "sample_mass_mg",
         "tgRangeC": "tg_range_c", "heatFlowUnit": "heat_flow_unit",
+        "transitionGate": "transition_gate",
     },
     "tensile": {"elasticWindow": "elastic_window", "yieldOffset": "yield_offset"},
     "rheology": {"referenceTemperatureC": "reference_temperature_c"},

@@ -233,12 +233,15 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
       },
     }))
 
-    registerMechanismTools(ctx, engine, resolvePreset)
-    registerKnowledgeTools(ctx, engine, resolvePreset)
-    registerSimTools(ctx, engine, resolvePreset)
-    registerScienceTools(ctx, engine, resolvePreset)
-    registerLiteratureTools(ctx, resolvePreset)
-    registerDesignTools(ctx, resolvePreset)
-    registerWaxsProTools(ctx, engine, resolvePreset)
+    const engineRegistrars = [
+      registerMechanismTools,
+      registerKnowledgeTools,
+      registerSimTools,
+      registerScienceTools,
+      registerWaxsProTools,
+    ] as const
+    for (const register of engineRegistrars) register(ctx, engine, resolvePreset)
+    const presetRegistrars = [registerLiteratureTools, registerDesignTools] as const
+    for (const register of presetRegistrars) register(ctx, resolvePreset)
   })
 }

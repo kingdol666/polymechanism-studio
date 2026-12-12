@@ -647,6 +647,41 @@ def main() -> int:
         and per_mg["conversion"]["normalizedToMW"] is True
     )
 
+    # 22e) A shallow baseline valley followed by a recovery is not a Tg: the
+    # drift-corrected sigmoid still has amplitude, but the local baseline is
+    # convex (positive curvature), which the gate rejects. PLA/phSQ 0-5phSQ
+    # and 2phSQ reported 80.9-85.3 C "Tg" from exactly this shape.
+    valley = -0.12 * np.exp(-((dsc_x - 80.0) ** 2) / (2.0 * 18.0 ** 2))
+    dsc_valley_y = -1.0 * (
+        -0.01 * (dsc_x - 120.0)
+        + valley
+        + peak_height * np.exp(-((dsc_x - 165.0) ** 2) / (2.0 * peak_sigma ** 2))
+    ) + dsc_rng.normal(0.0, 0.01, dsc_x.size)
+    dsc_valley = dsc_analyze(
+        dsc_x, dsc_valley_y, polymer="pla",
+        heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        tg_range_c=(20.0, 120.0),
+    )
+    checks["dsc_baseline_valley_is_not_tg"] = (
+        dsc_valley["glassTransition"] is None
+        and all(row["type"] != "glass_transition" for row in dsc_valley["transitions"])
+    )
+
+    # 22f) A cold-crystallisation shoulder that merges into the melting peak is
+    # not a separate Tcc: its integrated endset overlaps melting onset.
+    shoulder_temperature = 150.0
+    dsc_shoulder_y = dsc_y + 3.0 * np.exp(
+        -((dsc_x - shoulder_temperature) ** 2) / (2.0 * 2.5 ** 2))
+    dsc_shoulder = dsc_analyze(
+        dsc_x, dsc_shoulder_y, polymer="pla",
+        heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        tg_range_c=(40.0, 90.0),
+    )
+    checks["dsc_melting_shoulder_is_not_tcc"] = (
+        dsc_shoulder["coldCrystallization"] is None
+        and all(row["type"] != "cold_crystallization" for row in dsc_shoulder["transitions"])
+    )
+
     # 23) Tensile: E=3000 MPa elastic branch, yield near 60 MPa, hardening to
     # UTS near 70 MPa at 0.4 strain, break at 0.5. Recover modulus/UTS/break.
     t_strain = np.linspace(0.0, 0.5, 500)
