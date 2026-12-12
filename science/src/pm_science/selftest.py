@@ -281,6 +281,68 @@ def main() -> int:
             and abs(saxs_import["preview"][0][0] - 0.1) < 1e-9
         )
 
+        # DMA vendor export: Proteus-style `##` header with E', E'' and tanδ.
+        dma_lines = ["##Temp./°C\tE'/MPa\tE''/MPa\ttan delta"]
+        for index in range(40):
+            temp = 25.0 + index * 2.0
+            dma_lines.append(
+                f"{temp:.2f}\t{1000.0 - 8.0 * index:.3f}\t{30.0 + index:.3f}\t{(30.0 + index) / (1000.0 - 8.0 * index):.5f}")
+        (src / "DMA_demo.txt").write_text("\n".join(dma_lines) + "\n", encoding="utf-8")
+        dma_import = import_instrument(src / "DMA_demo.txt", output_dir=out)
+        checks["import_netzsch_dma"] = (
+            dma_import["format"] == "netzsch_dma"
+            and dma_import["columns"] == ["temperature_C", "storage_MPa", "loss_MPa", "tan_delta"]
+            and dma_import["provenance"]["suggestedArgs"]["storageColumn"] == "storage_MPa"
+            and dma_import["provenance"]["suggestedArgs"]["tanDeltaColumn"] == "tan_delta"
+        )
+
+        # Excel sniff: an .xlsx workbook must convert through the stdlib reader
+        # and report which worksheet was used.
+        import zipfile
+        xlsx = src / "DMA_export.xlsx"
+        shared = ["Temperature (°C)", "Storage Modulus (MPa)", "Loss Modulus (MPa)", "Tan Delta"]
+        sheet_rows = []
+        for index in range(30):
+            temp = 25.0 + index * 2.0
+            storage = 900.0 - 5.0 * index
+            loss = 20.0 + index
+            sheet_rows.append(
+                f'<row r="{index + 2}">'
+                f'<c r="A{index + 2}"><v>{temp}</v></c>'
+                f'<c r="B{index + 2}"><v>{storage}</v></c>'
+                f'<c r="C{index + 2}"><v>{loss}</v></c>'
+                f'<c r="D{index + 2}"><v>{loss / storage}</v></c></row>')
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<sheetData><row r="1">'
+            + "".join(f'<c r="{chr(65 + i)}1" t="s"><v>{i}</v></c>' for i in range(4))
+            + "</row>" + "".join(sheet_rows) + "</sheetData></worksheet>")
+        shared_xml = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            + "".join(f"<si><t>{value}</t></si>" for value in shared) + "</sst>")
+        with zipfile.ZipFile(xlsx, "w") as archive:
+            archive.writestr("xl/workbook.xml",
+                             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                             '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                             '<sheets><sheet name="DMA" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels",
+                             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                             '<Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/>'
+                             '</Relationships>')
+            archive.writestr("xl/sharedStrings.xml", shared_xml)
+            archive.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+        xlsx_import = import_instrument(xlsx, output_dir=out)
+        checks["import_xlsx_worksheet"] = (
+            xlsx_import["format"] == "ta_dma"
+            and xlsx_import["provenance"]["encoding"] == "xlsx"
+            and xlsx_import["provenance"]["excel"]["sheet"] == "DMA"
+            and xlsx_import["columns"][1] == "storage_MPa"
+        )
+
     # 2) FTIR: synth peaks incl. O-H band; expect hbondIndex > carbonylIndex=0.
     w = np.linspace(800.0, 3800.0, 900)
     spec = (
@@ -680,6 +742,39 @@ def main() -> int:
     checks["dsc_melting_shoulder_is_not_tcc"] = (
         dsc_shoulder["coldCrystallization"] is None
         and all(row["type"] != "cold_crystallization" for row in dsc_shoulder["transitions"])
+    )
+
+    # 22g) Nucleation vs growth: the same t-resolved radius table with real
+    # nucleus counts must separate heterogeneous nucleation (N up, G flat) from
+    # growth acceleration (G up, N flat); a table without N must refuse to pick.
+    from pm_science.nucleation import nucleation_analyze
+
+    nu_times = [0.0, 2.0, 4.0, 6.0, 8.0]
+    nu_samples: list[str] = []
+    nu_time: list[float] = []
+    nu_radius: list[float] = []
+    nu_density: list[float] = []
+    series = {"PLA": (4.0, 100.0), "PLA+phSQ": (4.0, 200.0), "PLA+plasticizer": (8.0, 100.0)}
+    for label, (growth, density) in series.items():
+        for t in nu_times:
+            nu_samples.append(label)
+            nu_time.append(t)
+            nu_radius.append(growth * t + 2.0)
+            nu_density.append(density)
+    nucleated = nucleation_analyze(nu_samples, nu_time, nu_radius,
+                                   density_per_mm2=nu_density, reference="PLA")
+    verdicts = {item["sample"]: item["verdict"] for item in nucleated["comparisons"]}
+    checks["nucleation_separates_heterogeneous_from_growth"] = (
+        verdicts.get("PLA+phSQ") == "heterogeneous-nucleation"
+        and verdicts.get("PLA+plasticizer") == "growth-dominated"
+        and nucleated["summary"]["verdict"] == "mixed"
+        and abs(nucleated["samples"][0]["growthRateUmPerMin"] - 4.0) < 1e-6
+        and abs(nucleated["samples"][2]["growthRateUmPerMin"] - 8.0) < 1e-6
+    )
+    missing = nucleation_analyze(nu_samples, nu_time, nu_radius, reference="PLA")
+    checks["nucleation_refuses_without_density"] = (
+        missing["summary"]["verdict"] == "insufficient-nucleation-density"
+        and all(item["verdict"] == "insufficient-nucleation-density" for item in missing["comparisons"])
     )
 
     # 23) Tensile: E=3000 MPa elastic branch, yield near 60 MPa, hardening to

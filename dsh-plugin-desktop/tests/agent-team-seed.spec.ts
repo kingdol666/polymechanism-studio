@@ -51,6 +51,7 @@ const TOOLS = [
   'pm_dsc_analyze',
   'pm_tga_analyze',
   'pm_dma_analyze',
+  'pm_nucleation_analyze',
   'pm_arrhenius_fit',
   'pm_waxs_index',
   'pm_tensile_analyze',

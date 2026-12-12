@@ -109,6 +109,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_rheology_analyze',
       'pm_tga_analyze',
       'pm_dma_analyze',
+      'pm_nucleation_analyze',
       'pm_arrhenius_fit',
       'pm_waxs_index',
       'pm_import_instrument',
@@ -147,6 +148,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_rheology_analyze',
       'pm_tga_analyze',
       'pm_dma_analyze',
+      'pm_nucleation_analyze',
       'pm_arrhenius_fit',
       'pm_waxs_index',
       'pm_import_instrument',
@@ -195,6 +197,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_model_fit',
       'pm_arrhenius_fit',
       'pm_waxs_index',
+      'pm_nucleation_analyze',
       'pm_mechanism_screen',
       'pm_experiment_plan',
       'pm_analysis_report',
@@ -434,6 +437,15 @@ const UPGRADE_RESEARCH_270: Readonly<Record<string, {
   },
 })
 
+/** 2.7.0 nucleation round: the POM/SGR joint discrimination tool for the
+ * measurement- and mechanism-facing experts. Separate stage so a store that
+ * already received the bootstrap/evidence round still upgrades cleanly. */
+const UPGRADE_NUCLEATION_270: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  physicist: ['pm_nucleation_analyze'],
+  characterization: ['pm_nucleation_analyze'],
+  modeler: ['pm_nucleation_analyze'],
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -469,6 +481,7 @@ function upgradeAgentStore(
     const analysis = UPGRADE_CHARACTERIZATION[blueprint.name]
     const research = UPGRADE_RESEARCH_261[blueprint.name]
     const research270 = UPGRADE_RESEARCH_270[blueprint.name]
+    const nucleation = UPGRADE_NUCLEATION_270[blueprint.name] ?? []
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -488,7 +501,8 @@ function upgradeAgentStore(
     const hasResearch270 = research270 === undefined || (
       research270.tools.every(tool => existingTools.includes(tool))
       && research270.skills.every(skill => existingSkills.includes(skill)))
-    if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270) continue
+    const hasNucleation = nucleation.every(tool => existingTools.includes(tool))
+    if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270 && hasNucleation) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -585,6 +599,17 @@ function upgradeAgentStore(
         changed = true
       } else {
         logger?.info(`agent team: ${blueprint.name} has a customized whitelist; domain bootstrap/evidence tools not added`)
+      }
+    }
+
+    if (nucleation.length > 0 && !hasNucleation) {
+      const priorTools = blueprint.tools.filter(tool => !nucleation.includes(tool))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+      if (stillPristine) {
+        for (const tool of nucleation) if (!nextTools.includes(tool)) nextTools.push(tool)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; nucleation tool not added`)
       }
     }
 

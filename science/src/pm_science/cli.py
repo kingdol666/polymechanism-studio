@@ -486,6 +486,25 @@ def _dma(args: dict[str, object]) -> dict[str, object]:
     )
 
 
+def _nucleation(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.nucleation import nucleation_analyze
+
+    raw_density = args.get("density")
+    # JSON null keeps the row (N missing at that time) as NaN, not as an error.
+    density = None if raw_density is None else [
+        float("nan") if value is None else float(value) for value in raw_density
+    ]
+    reference = args.get("reference")
+    return nucleation_analyze(
+        [str(item) for item in args["sample"]],
+        _array(args["time"]),
+        _array(args["radiusUm"]),
+        density_per_mm2=density,
+        time_unit=str(args.get("timeUnit", "min")),
+        reference=None if reference is None else str(reference),
+    )
+
+
 def _arrhenius(args: dict[str, object]) -> dict[str, object]:
     from pm_science.arrhenius import arrhenius_fit
 
@@ -543,6 +562,7 @@ def _import(args: dict[str, object]) -> dict[str, object]:
         sample_mass_mg=None if mass is None else float(mass),
         x_column=None if args.get("xColumn") is None else str(args.get("xColumn")),
         y_column=None if args.get("yColumn") is None else str(args.get("yColumn")),
+        sheet_name=None if args.get("sheetName") is None else str(args.get("sheetName")),
         name=None if args.get("name") is None else str(args.get("name")),
     )
 
@@ -570,6 +590,7 @@ HANDLERS = {
     "saxs_pro": _saxs_pro,
     "tga": _tga,
     "dma": _dma,
+    "nucleation": _nucleation,
     "arrhenius": _arrhenius,
     "waxs_index": _waxs_index,
     "dsc": _dsc,

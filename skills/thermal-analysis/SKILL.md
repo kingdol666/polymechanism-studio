@@ -18,10 +18,17 @@ metadata:
 
 ## DMA
 
-- 输入：温度 (°C) + 储能模量 E′ (MPa)；可选 E″ (MPa)。`pm_dma_analyze` 用 tanδ=E″/E′ 峰给 Tg，并用 `plateauRangeC` 窗口取橡胶平台中位 E′。
+- 输入：温度 (°C) + 储能模量 E′ (MPa)；可选 E″ (MPa) 或 tanδ 列（`tanDeltaColumn`）。有 tanδ 列时直接取峰；只有 E′ 时退化为对数斜率拐点，必须在报告里标注为低置信。
+- `pm_dma_analyze` 用 tanδ 峰给 Tg，并用 `plateauRangeC` 窗口取橡胶平台中位 E′。高温流动/熔融伪 tanδ 峰要先截窗口或在报告中并列记录。
 - 交联密度：ν = E′/(3RT)（E′ 用 Pa）；给出密度时才计算 Mc。
 - 报告：注明频率、升温速率、应变振幅、样品几何；tanδ Tg 与 DSC Tg 不可直接互换（频率依赖）。
 - 陷阱：E′ 跨度可达 3 个数量级，QC 的 SNR 不作为通过判据；平台窗口必须避开熔融/流动区。
+
+## 成核 vs 生长（POM/SGR）
+
+- 输入：`sample,time,radius_um[,density_per_mm2]`；`pm_nucleation_analyze` 给每样品 G（含标准误/R²/p）与 N。
+- 判据：N 上升 ≥25% 且 G 无显著变化 → 异相成核；G 变化 ≥10%（差异 p<0.05）且 N 未升 → 生长主导；缺 N 列 → 明确报 `insufficient-nucleation-density`。
+- 报告：注明等温温度、球晶计数区域、POM 视场数；G 与 N 不能互相替代，结论需重复实验支撑。
 
 ## Arrhenius
 

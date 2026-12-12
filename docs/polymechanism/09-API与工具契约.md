@@ -233,12 +233,26 @@ pm_tga_analyze
 
 pm_dma_analyze
   parameters: { projectId:{type:'string',required:true},
-                dataPath:{type:'string',required:true},              // 温度 °C, E′ MPa, 可选 E″ MPa
+                dataPath:{type:'string',required:true},              // 温度 °C, E′ MPa, 可选 E″ MPa / tanδ
                 temperatureColumn?:string, storageColumn:{type:'string',required:true},
-                lossColumn?:string, plateauRangeC?:[number,number], densityKgM3?:number }
-  // tanδ=E″/E′ 峰给 Tg；橡胶平台窗口内 E′ 中位；ν=E′/(3RT)，给密度时算 Mc。
+                lossColumn?:string, tanDeltaColumn?:string,
+                plateauRangeC?:[number,number], densityKgM3?:number }
+  // tanδ 列优先；没有 tanδ 时由 E″/E′ 导出，只有 E′ 时用对数斜率拐点（误差大，会标注）。
+  // 橡胶平台窗口内 E′ 中位；ν=E′/(3RT)，给密度时算 Mc。
   returns: { analysis:{glassTransitionC,tanDeltaPeakC,rubberyPlateauMPa,
              plateauRangeC,crosslinkDensityMolM3,molarMassBetweenCrosslinksKgMol,qc}, evidence, artifactPath }
+
+pm_nucleation_analyze
+  parameters: { projectId:{type:'string',required:true},
+                dataPath:{type:'string',required:true},              // CSV: sample,time,radius[,density]
+                sampleColumn?:string, timeColumn?:string, radiusColumn?:string,
+                densityColumn?:string,                               // 省略时按列名含 density/nuclei 自动识别；无列=未直测
+                timeUnit?:'min'|'s', reference?:string }
+  // 逐样品对 R(t) 做线性回归：G、标准误、R²、p；有 N 列时给 N 均值与 dN/dt。
+  // 与 reference 对比：N 上升 ≥25% 且 G 不变（≥10% 且差异 p<0.05 才算变）=heterogeneous-nucleation；
+  // G 变化且 N 未升=growth-dominated；两者同时=mixed；缺 N=insufficient-nucleation-density（不猜机理）。
+  returns: { analysis:{reference,timeUnit,samples[],comparisons[],summary{verdict,thresholds,note}},
+             evidence, artifactPath }
 
 pm_arrhenius_fit
   parameters: { projectId:{type:'string',required:true},
@@ -270,12 +284,14 @@ pm_saxs_pro
 pm_import_instrument
   parameters: { projectId?:string,
                 dataPath:{type:'string',required:true},              // 仪器原始导出，只读
-                kind?:'auto'|'netzsch_dsc'|'ta_dsc'|'zwick_tensile'|'instron_tensile'|'ftir_csv'|'saxs_csv'|'generic_csv',
+                kind?:'auto'|'netzsch_dsc'|'ta_dsc'|'netzsch_dma'|'ta_dma'|'zwick_tensile'|'instron_tensile'|'tga_csv'|'ftir_csv'|'saxs_csv'|'generic_csv',
                 gaugeLengthMm?:number, areaMm2?:number,              // 力/位移拉伸导出必需，拒绝猜截面
                 sampleMassMg?:number,                                // 记录到 provenance，并用于 mW/mg 归一
-                xColumn?:string, yColumn?:string,
+                xColumn?:string, yColumn?:string, sheetName?:string, // .xlsx/.xlsm 页签（默认第一页）
                 outputDir:{type:'string',required:true}, name?:string }
   // 嗅探编码/分隔符/表头，转换到 tidy CSV；热流单位原样保留（不静默换算）。
+  // DMA：温度 + E′ + E″/tanδ，模量 GPa/kPa/Pa 归一到 MPa；.dm8d 二进制要求先导出 ASCII/TXT。
+  // Excel：.xlsx/.xlsm 用 stdlib zip+XML 读取（拒绝 DTD/实体，64 MiB/part 上限）；.xls 需另存。
   returns: { status, format, tidyPath, provenancePath, rows, columns, preview,
              qc:{status,checks,stats}, warnings,
              provenance:{sourceSha256,encoding,delimiter,mapping,units,conversion,suggestedArgs} }
@@ -568,6 +584,7 @@ interface PmScience   { caeRun(i); caeStudy(i); opticsAnalyze(i); characterizati
 | pm_dsc_analyze | ✓ | ✓ | ✓ | — | — | — |
 | pm_tga_analyze | ✓ | ✓ | ✓ | — | — | — |
 | pm_dma_analyze | ✓ | ✓ | ✓ | — | — | — |
+| pm_nucleation_analyze | ✓ | ✓ | ✓ | ✓ | — | — |
 | pm_arrhenius_fit | ✓ | ✓ | ✓ | ✓ | — | — |
 | pm_waxs_index | ✓ | ✓ | ✓ | ✓ | — | — |
 | pm_tensile_analyze | ✓ | ✓ | ✓ | — | — | — |

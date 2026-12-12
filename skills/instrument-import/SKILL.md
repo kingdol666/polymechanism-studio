@@ -33,6 +33,10 @@ description: 把 Netzsch/TA DSC、Zwick/Instron 拉伸、FTIR/SAXS 仪器原始�
 | --- | --- | --- |
 | Netzsch DSC | 首行 `##Temp./°C`，制表符，`1,23` 小数 | 多段扫描默认取最后一列（通常二次升温）；单位多为 `mW/mg` |
 | TA DSC | `Temperature` + `Heat Flow (W/g)`，可能有 `Exo Up`、`Universal V` | 单位 `W/g` 原样记录，分析时传 `heatFlowUnit:'W/g'` |
+| Netzsch DMA | `##Temp./°C` + `E'` + `E''`/`tan delta` | 归一为 `temperature_C,storage_MPa[,loss_MPa][,tan_delta]`；GPa/kPa/Pa 自动换算 |
+| TA DMA | `Temperature` + `Storage Modulus` + `Loss Modulus`/`Tan Delta` | 同上；suggestedArgs 直接给 `pm_dma_analyze` 的列名 |
+| `.dm8d` | Netzsch 二进制 | 不解析；要求在 Proteus 导出 ASCII/TXT（含 E′/E″/tanδ 列） |
+| `.xlsx/.xlsm` | Excel 工作簿 | 自动读（拒绝 DTD/实体）；`sheetName` 指定页签，provenance 记录用到的页签；`.xls` 需另存 |
 | Zwick testXpert | 波兰/德文元数据、`$` 分段、`;` 分隔 | `Wydłużenie`(mm)/`Siła`(N) → 除以标距/截面 |
 | Instron | `Extension (mm)` + `Load (N)` | 同上；若已是 strain/stress 则不再换算 |
 | 流变 CSV | `frequency`/`strain` + `storage modulus` + `loss modulus` | 频率 Hz 自动 ×2π 转 rad/s；应变保留 % |

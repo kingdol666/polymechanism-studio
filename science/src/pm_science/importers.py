@@ -30,6 +30,8 @@ import hashlib
 import json
 import math
 import re
+import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -48,8 +50,9 @@ _ELONGATION_ALIASES = ("elongation", "extension", "displacement", "weg", "wyd", 
 _STRESS_ALIASES = ("stress", "spannung", "tensile stress")
 _FORCE_ALIASES = ("force", "load", "kraft", "siła", "sila", "standardowa")
 _OMEGA_ALIASES = ("omega", "angular frequency", "frequenz", "frequency", "ω", "rad/s")
-_STORAGE_ALIASES = ("g'", "g′", "storage modulus", "speichermodul", "e'")
-_LOSS_ALIASES = ("g''", "g″", "loss modulus", "verlustmodul", "e''")
+_STORAGE_ALIASES = ("g'", "g′", "storage modulus", "speichermodul", "e'", "e′")
+_LOSS_ALIASES = ("g''", "g″", "loss modulus", "verlustmodul", "e''", "e″")
+_TAN_DELTA_ALIASES = ("tan delta", "tan δ", "tanδ", "tan d", "tan(d)", "loss factor", "verlustfaktor")
 _MASS_ALIASES = ("mass", "mass %", "mass percent", "weight", "weight %", "sample mass", "tg (%)")
 _Q_ALIASES = ("q (nm", "q (å", "q(nm", "q(å", "q ", "q", "scattering vector")
 _WAVENUMBER_ALIASES = ("wavenumber", "wellenzahl", "cm-1", "cm⁻¹")
@@ -64,6 +67,108 @@ def _read_text(path: Path) -> tuple[str, str]:
         except UnicodeDecodeError:
             continue
     return data.decode("utf-8", errors="replace"), "utf-8/replace"
+
+
+_XLSX_NS = {
+    "m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+}
+#: Defense-in-depth cap for one workbook XML part (worksheets are untrusted).
+_MAX_XML_BYTES = 64 * 1024 * 1024
+
+
+def _xml_root(data: bytes) -> ET.Element:
+    """Parse workbook XML without DTD/entity support.
+
+    ``ElementTree`` expands internal entities, so an untrusted .xlsx could
+    exhaust memory ("billion laughs"). We have no defusedxml dependency in the
+    packaged runtime; rejecting every DOCTYPE/ENTITY declaration before parsing
+    and capping the part size closes that vector for the workbook grammar we use.
+    """
+    if len(data) > _MAX_XML_BYTES:
+        raise ValueError("workbook XML part exceeds 64 MiB; refuse to parse")
+    lowered = data.lower()
+    if b"<!doctype" in lowered or b"<!entity" in lowered:
+        raise ValueError("workbook XML contains a DTD/entity declaration; refuse to parse")
+    return ET.fromstring(data)
+
+
+def _xlsx_sheets(path: Path) -> list[tuple[str, str]]:
+    """List (sheet name, zip target) pairs from an .xlsx workbook."""
+    with zipfile.ZipFile(path) as archive:
+        workbook = _xml_root(archive.read("xl/workbook.xml"))
+        relations = _xml_root(archive.read("xl/_rels/workbook.xml.rels"))
+        targets = {node.get("Id"): node.get("Target") or "" for node in relations}
+        sheets: list[tuple[str, str]] = []
+        node = workbook.find("m:sheets", _XLSX_NS)
+        for sheet in ([] if node is None else node):
+            name = sheet.get("name") or f"sheet{len(sheets) + 1}"
+            target = targets.get(sheet.get(f"{{{_XLSX_NS['r']}}}id"), "")
+            if target.startswith("/"):
+                target = target.lstrip("/")
+            elif not target.startswith("xl/"):
+                target = "xl/" + target
+            sheets.append((name, target))
+        return sheets
+
+
+def _xlsx_text(path: Path, sheet_name: str | None = None) -> tuple[str, str, list[str]]:
+    """Render one worksheet as tab-separated text (stdlib zip + XML only).
+
+    Cell values are the cached values Excel wrote (formulas are not evaluated).
+    Selecting a sheet is explicit: the default is the first sheet and the
+    provenance records every available name so the caller can retry.
+    """
+    with zipfile.ZipFile(path) as archive:
+        shared: list[str] = []
+        if "xl/sharedStrings.xml" in archive.namelist():
+            root = _xml_root(archive.read("xl/sharedStrings.xml"))
+            for item in root.findall("m:si", _XLSX_NS):
+                shared.append("".join(node.text or "" for node in item.iter(
+                    f"{{{_XLSX_NS['m']}}}t")))
+        sheets = _xlsx_sheets(path)
+        if not sheets:
+            raise ValueError("workbook has no worksheets")
+        available = [name for name, _target in sheets]
+        chosen = sheets[0]
+        if sheet_name is not None and sheet_name != "":
+            match = next((entry for entry in sheets if entry[0] == sheet_name), None)
+            if match is None:
+                raise ValueError(
+                    "sheet %r not found; available: %s" % (sheet_name, ", ".join(available)))
+            chosen = match
+        root = _xml_root(archive.read(chosen[1]))
+        rows: list[list[str]] = []
+        data = root.find("m:sheetData", _XLSX_NS)
+        for row in ([] if data is None else data):
+            cells: dict[int, str] = {}
+            for cell in row.findall("m:c", _XLSX_NS):
+                ref = cell.get("r") or ""
+                match = re.match(r"([A-Z]+)", ref)
+                if match is None:
+                    continue
+                column = 0
+                for letter in match.group(1):
+                    column = column * 26 + (ord(letter) - ord("A") + 1)
+                kind = cell.get("t")
+                raw = cell.find("m:v", _XLSX_NS)
+                text = "" if raw is None or raw.text is None else raw.text
+                if kind == "s" and text != "":
+                    index = int(text)
+                    value = shared[index] if 0 <= index < len(shared) else ""
+                elif kind == "inlineStr":
+                    inline = cell.find("m:is", _XLSX_NS)
+                    value = "" if inline is None else "".join(
+                        node.text or "" for node in inline.iter(f"{{{_XLSX_NS['m']}}}t"))
+                else:
+                    value = text
+                cells[column - 1] = str(value).replace("\t", " ")
+            rows.append([] if not cells else [cells.get(i, "") for i in range(max(cells) + 1)])
+    header_index = next((i for i, row in enumerate(rows) if any(cell.strip() for cell in row)), None)
+    if header_index is None:
+        raise ValueError("worksheet is empty")
+    body = ["\t".join(row) for row in rows[header_index:] if any(cell.strip() for cell in row)]
+    return "\n".join(body), chosen[0], available
 
 
 def _norm(name: str) -> str:
@@ -157,9 +262,30 @@ def _numeric(rows: list[list[float]], column: int) -> np.ndarray:
     return np.array([row[column] if row[column] is not None else np.nan for row in rows], dtype=float)
 
 
+def _modulus_scale(header: list[str], column: int) -> tuple[float, str | None]:
+    """MPa scale factor for one modulus column, inferred from its header."""
+    name = _norm(header[column]) if 0 <= column < len(header) else ""
+    if "gpa" in name:
+        return 1.0e3, "GPa -> MPa (x1000)"
+    if "kpa" in name:
+        return 1.0e-3, "kPa -> MPa (/1000)"
+    if "mpa" in name:
+        return 1.0, None
+    if re.search(r"\bpa\b", name) or "/pa" in name:
+        return 1.0e-6, "Pa -> MPa (/1e6)"
+    return 1.0, None
+
+
 def detect_format(path: Path, text: str) -> str:
     """Best-effort vendor/format identification from the first lines."""
     head = "\n".join(text.splitlines()[:12]).lower()
+    # DMA before DSC: Proteus DMA exports share the `##` header shape with DSC.
+    dma_columns = (
+        ("e'" in head or "e′" in head or "storage modulus" in head)
+        and ("tan" in head or "e''" in head or "e″" in head or "loss modulus" in head)
+    )
+    if dma_columns and ("temp" in head or "temperature" in head):
+        return "netzsch_dma" if head.lstrip().startswith("##") else "ta_dma"
     if head.lstrip().startswith("##") and "temp" in head:
         return "netzsch_dsc"
     if "testxpert" in head or "wyd" in head or "siła" in head or "sila" in head or "kraft" in head:
@@ -232,23 +358,42 @@ def import_instrument(
     sample_mass_mg: float | None = None,
     x_column: str | None = None,
     y_column: str | None = None,
+    sheet_name: str | None = None,
     name: str | None = None,
 ) -> dict[str, object]:
     """Convert one vendor export into a tidy CSV + provenance sidecar.
 
     @param path - source export (read-only).
     @param output_dir - directory for ``<name>_tidy.csv`` and ``<name>_import.json``.
-    @param kind - auto | netzsch_dsc | ta_dsc | zwick_tensile | instron_tensile | rheology_csv | ftir_csv | saxs_csv | generic_csv.
+    @param kind - auto | netzsch_dsc | ta_dsc | netzsch_dma | ta_dma | tga_csv |
+    zwick_tensile | instron_tensile | rheology_csv | ftir_csv | saxs_csv | generic_csv.
     @param gauge_length_mm - tensile gauge length, required for force/displacement exports.
     @param area_mm2 - tensile cross-section, required for force exports.
     @param sample_mass_mg - recorded in provenance; DSC units are not converted.
     @param x_column / y_column - explicit header names (override aliases).
+    @param sheet_name - .xlsx worksheet name (default: first sheet; the error
+    lists every available sheet).
     @param name - output basename (default: source stem).
     """
     source = Path(path)
     if not source.is_file():
         raise ValueError(f"instrument file not found: {source}")
-    text, encoding = _read_text(source)
+    suffix = source.suffix.lower()
+    excel_sheet: str | None = None
+    excel_sheets: list[str] = []
+    if suffix in (".xlsx", ".xlsm"):
+        text, excel_sheet, excel_sheets = _xlsx_text(source, sheet_name)
+        encoding = "xlsx"
+    elif suffix == ".xls":
+        raise ValueError(
+            "旧版 .xls (BIFF) 需要 xlrd，未随运行时分发；请在 Excel/LibreOffice 中另存为 .xlsx 或 CSV 后重试")
+    else:
+        text, encoding = _read_text(source)
+        if suffix == ".dm8d" and ("\x00" in text[:2048]
+                                  or "temp" not in text[:2048].lower()):
+            raise ValueError(
+                ".dm8d 是 Netzsch 二进制格式，无法直接解析；请在 Proteus 中导出为 "
+                "ASCII/TXT（含 Temp./°C、E'/MPa、E''/MPa、tan delta 列）后重试")
     delimiter = _sniff_delimiter(text)
     detected = detect_format(source, text)
     fmt = detected if kind in ("auto", "") else kind
@@ -268,6 +413,9 @@ def import_instrument(
         "encoding": encoding,
         "delimiter": {"\t": "tab", ";": "semicolon", ",": "comma"}.get(delimiter, delimiter),
         "sourceHeader": header,
+        **({} if excel_sheet is None else {
+            "excel": {"sheet": excel_sheet, "sheets": excel_sheets},
+        }),
     }
 
     if fmt in ("netzsch_dsc", "ta_dsc"):
@@ -305,6 +453,73 @@ def import_instrument(
             warnings.append(
                 "检测到多段扫描；选择的是 %s。通常第二段升温用于消除热历史。" % header[y_index])
         qc = qc_series("dsc", x[valid], y[valid])
+    elif fmt in ("netzsch_dma", "ta_dma"):
+        if x_column is not None:
+            x_index = header.index(x_column) if x_column in header else -1
+        else:
+            x_index = _columns(header, rows, [("x", _TEMPERATURE_ALIASES)]).get("x", -1)
+        if x_index < 0:
+            raise ValueError(f"temperature column not found; header: {header}")
+        storage_index = -1
+        loss_index = -1
+        tan_index = -1
+        for index, name in enumerate(header):
+            if index == x_index:
+                continue
+            if storage_index < 0 and not _matches(name, _LOSS_ALIASES) \
+                    and not _matches(name, _TAN_DELTA_ALIASES) \
+                    and _matches(name, _STORAGE_ALIASES):
+                storage_index = index
+            elif loss_index < 0 and _matches(name, _LOSS_ALIASES):
+                loss_index = index
+            elif tan_index < 0 and _matches(name, _TAN_DELTA_ALIASES):
+                tan_index = index
+        if storage_index < 0:
+            raise ValueError(f"storage-modulus column not found; header: {header}")
+        x = _numeric(rows, x_index)
+        storage = _numeric(rows, storage_index)
+        storage_scale, storage_note = _modulus_scale(header, storage_index)
+        loss = None if loss_index < 0 else _numeric(rows, loss_index)
+        tan = None if tan_index < 0 else _numeric(rows, tan_index)
+        loss_scale, loss_note = (1.0, None) if loss_index < 0 else _modulus_scale(header, loss_index)
+        storage = storage * storage_scale
+        if loss is not None:
+            loss = loss * loss_scale
+        columns = [x, storage] + ([] if loss is None else [loss]) + ([] if tan is None else [tan])
+        valid = np.isfinite(np.column_stack(columns)).all(axis=1)
+        tidy_header = ["temperature_C", "storage_MPa"]
+        if loss is not None:
+            tidy_header.append("loss_MPa")
+        if tan is not None:
+            tidy_header.append("tan_delta")
+        table = np.column_stack([column[valid] for column in columns])
+        if storage_note is not None:
+            warnings.append("储能模量单位已换算：" + storage_note)
+        if loss_note is not None:
+            warnings.append("损耗模量单位已换算：" + loss_note)
+        provenance.update({
+            "mapping": {
+                "temperatureColumn": header[x_index],
+                "storageColumn": header[storage_index],
+                **({} if loss_index < 0 else {"lossColumn": header[loss_index]}),
+                **({} if tan_index < 0 else {"tanDeltaColumn": header[tan_index]}),
+            },
+            "units": {
+                "temperature": "°C",
+                "storage": "MPa",
+                **({} if loss is None else {"loss": "MPa"}),
+                **({} if tan is None else {"tanDelta": "1"}),
+            },
+            "suggestedArgs": {
+                "temperatureColumn": "temperature_C",
+                "storageColumn": "storage_MPa",
+                **({} if loss is None else {"lossColumn": "loss_MPa"}),
+                **({} if tan is None else {"tanDeltaColumn": "tan_delta"}),
+            },
+        })
+        if tan is None and loss is None:
+            warnings.append("导出既无 E'' 也无 tanδ：pm_dma_analyze 只能用 E′ 拐点估计 Tg，误差大")
+        qc = qc_series("dma", x[valid], storage[valid])
     elif fmt == "tga_csv":
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1
