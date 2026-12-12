@@ -28,9 +28,21 @@
   - `verify:agent-team`：六 preset 委派矩阵 + characterization 33 工具（含 nucleation）+ 真实链路通过。
 - `scripts/nightly-smoke.mjs`：PASS（67/67 + 15/15 + 19 test files）。
 
-## 3. 实机验收（2.7.0 安装版）
+## 3. 实机验收（2.7.0 安装版，2026-12-12）
 
-（安装完成后填写：Agent & Skill 页面加载、状态路由耗时、文献页批量入库/标签、DSC 复测、更新器手动检查。）
+安装方式：静默 NSIS（`//S`），覆盖 2.6.4；CDP 9335 驱动验证（`.omc/real-demo/verify-270-install.mjs`），**14/14 PASS**：
+
+| 检查 | 结果 |
+| --- | --- |
+| 安装版本 | 2.7.0（resources/app/package.json） |
+| `/pm/health` | ok，**49 工具**（含新 `pm_nucleation_analyze`） |
+| Agent & Skill `/state` | **200，1506 ms**（2.6.4 上为永久挂起）；5 专家齐全；`degraded` 仅 `titles`（518 会话日志的装饰段，按设计降级），agents/skills 无降级 |
+| Agent & Skill 页面 | 离开「正在读取…」，渲染 5 专家列表与工具白名单编辑入口 |
+| seed 自动升级 | physicist 34 工具 / 13 技能（+nucleation、+dma/kinetics/knowledge-curation）；literature 40 工具（+`pm_evidence_record`、+`domain_bootstrap`） |
+| 文献页 | ga-6curve 工作区无领域注册 → 正确显示「初始化领域」按钮（D3 场景闭环；有域工作区显示批量入库面板） |
+| 安装版引擎 DSC 复测（PLA/phSQ 论文数据） | 0-5phSQ/2phSQ：伪 Tg 80.92 → **null**、伪 Tcc 164.92 → **null**；PLA：Tg 64.07 / Tcc 94.93 / Tm 179.93 / Xc 4.95；5phSQ：Tg 64.59 / Tcc 90.93 —— 与仓库引擎逐位一致 |
+
+更新器手动检查：2.7.0 安装后首次启动即无可用更新提示（版本持平）；陈旧缓存回归由 `updates.spec`（34 tests）覆盖。
 
 ## 4. 已知边界（诚实）
 
