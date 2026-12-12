@@ -15,6 +15,7 @@ validation (22 DSC samples, 110 tensile curves) is documented in
 | `waxs_nail_meridional.csv`, `waxs_nail_equatorial.csv` | Zenodo [22100448](https://zenodo.org/records/22100448) — XRD data of human nails | none linked; standalone dataset | CC-BY-4.0 |
 | `alginate_unsterilized_s2.csv` | Zenodo [19230556](https://zenodo.org/records/19230556) — Ca-alginate strain sweep (tidy conversion of `Unsterilized_sample2.csv`) | Gels 2026, 12(6), 478, DOI [10.3390/gels12060478](https://doi.org/10.3390/gels12060478); Data in Brief 2026, 113336 | CC-BY-4.0 |
 | `xanthan_NaCl_0_XG_freq.csv` | Mendeley Data [10.17632/ntgfb38k69.3](https://doi.org/10.17632/ntgfb38k69.3) — xanthan gum frequency sweep (tidy conversion; Hz → rad/s) | Data in Brief 2023, 108865, DOI [10.1016/j.dib.2022.108865](https://doi.org/10.1016/j.dib.2022.108865) | CC-BY-4.0 |
+| `tga_pla_phsq.csv`, `tga_pla_05phsq.csv`, `tga_pla_5phsq.csv`, `dma_pla_05phsq.csv`, `dma_pla_2phsq.csv` | Zenodo [18939740](https://zenodo.org/records/18939740) — PLA + octa-phenyl-silsesquioxane (phSQ) TGA and DMA vendor exports | J. Mater. Sci. 2024, DOI [10.1007/s10853-024-10328-w](https://doi.org/10.1007/s10853-024-10328-w) | CC-BY-4.0 |
 
 The committed CSVs are lossless reductions of the raw exports to the two
 columns the analysers consume (temperature/heat flow, strain/stress,
@@ -31,10 +32,13 @@ not committed.
 | FTIR | 0 | synthetic truth-recovery in `selftest.py` |
 | SAXS | 0 | synthetic truth-recovery in `selftest.py` |
 | Rheology | 2 | alginate plateau/tanδ vs paper (13.25 vs 14.1 kPa; 0.303 vs 0.30); xanthan crossover/LVE dataset-derived |
+| TGA | 1 (3 curves) | 2.7.0 engine regression on PLA/phSQ (paper claim "no thermal-stability improvement" reproduced by Td ordering) |
+| DMA | 1 (2 curves) | 2.7.0 engine regression; PLA excluded because its global tanδ peak (114 °C) is a flow artifact |
 
-The GA target of ≥3 papers per technique is **not yet met** for any technique.
-The harness and fixed thresholds are in place; adding a paper means adding its
-tidy CSVs and a manifest entry, with no code change.
+The GA target of ≥3 papers per technique is **not yet met**. TGA/DMA now have a
+real paper each; FTIR/SAXS still have no committed paper dataset. Adding one is
+data acquisition only (tidy CSV + manifest entry, no code change); source search
+is tracked as a user-input item in the v2.7.0 plan.
 
 ## Refresh procedure
 

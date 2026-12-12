@@ -146,6 +146,76 @@
         "eta0PaS": {"value": 0.6919, "rel": 0.1}
       },
       "source": "Mendeley 10.17632/ntgfb38k69.3, xanthan gum NaCl_0_XG frequency sweep (Hz converted to rad/s); paper reports acquisition parameters only, values are dataset-derived"
+    },
+    {
+      "id": "tga-pla-phsq",
+      "kind": "tga",
+      "path": "data/tga_pla_phsq.csv",
+      "x": "temperature_C",
+      "y": "mass_percent",
+      "args": {"massUnit": "percent", "heatingRateCPerMin": 10, "timeColumn": "time_min", "timeUnit": "min"},
+      "expect": {
+        "onsetC": {"value": 332.892, "abs": 5.0},
+        "tdC": {"value": 369.996, "abs": 3.0},
+        "dtgPercentPerC": {"value": 3.22184, "rel": 0.05}
+      },
+      "source": "PLA/phSQ paper DOI 10.1007/s10853-024-10328-w, Zenodo 18939740, PLA TGA (10 °C/min, N2); expectation is the 2.7.0 engine regression value, not a paper table number"
+    },
+    {
+      "id": "tga-pla-05phsq",
+      "kind": "tga",
+      "path": "data/tga_pla_05phsq.csv",
+      "x": "temperature_C",
+      "y": "mass_percent",
+      "args": {"massUnit": "percent", "heatingRateCPerMin": 10, "timeColumn": "time_min", "timeUnit": "min"},
+      "expect": {
+        "onsetC": {"value": 329.444, "abs": 5.0},
+        "tdC": {"value": 370.314, "abs": 3.0},
+        "dtgPercentPerC": {"value": 2.95052, "rel": 0.05}
+      },
+      "source": "PLA/phSQ paper DOI 10.1007/s10853-024-10328-w, Zenodo 18939740, 0.5 wt% phSQ TGA; regression expectation (paper claims no thermal-stability improvement)"
+    },
+    {
+      "id": "tga-pla-5phsq",
+      "kind": "tga",
+      "path": "data/tga_pla_5phsq.csv",
+      "x": "temperature_C",
+      "y": "mass_percent",
+      "args": {"massUnit": "percent", "heatingRateCPerMin": 10, "timeColumn": "time_min", "timeUnit": "min"},
+      "expect": {
+        "onsetC": {"value": 314.181, "abs": 5.0},
+        "tdC": {"value": 368.904, "abs": 3.0},
+        "dtgPercentPerC": {"value": 2.44496, "rel": 0.05}
+      },
+      "source": "PLA/phSQ paper DOI 10.1007/s10853-024-10328-w, Zenodo 18939740, 5 wt% phSQ TGA; regression expectation"
+    },
+    {
+      "id": "dma-pla-05phsq",
+      "kind": "dma",
+      "path": "data/dma_pla_05phsq.csv",
+      "x": "temperature_C",
+      "y": "storage_modulus_mpa",
+      "args": {"tanDeltaColumn": "tan_delta"},
+      "expect": {
+        "tanDeltaPeakC": {"value": 66.1, "abs": 2.0},
+        "glassTransitionC": {"value": 66.1, "abs": 2.0},
+        "rubberyPlateauMPa": {"value": 113.0, "rel": 0.08}
+      },
+      "source": "PLA/phSQ paper DOI 10.1007/s10853-024-10328-w, Zenodo 18939740, 0.5 wt% phSQ DMA; global tanδ peak (this scan has no high-T flow artifact)"
+    },
+    {
+      "id": "dma-pla-2phsq",
+      "kind": "dma",
+      "path": "data/dma_pla_2phsq.csv",
+      "x": "temperature_C",
+      "y": "storage_modulus_mpa",
+      "args": {"tanDeltaColumn": "tan_delta"},
+      "expect": {
+        "tanDeltaPeakC": {"value": 72.2, "abs": 2.0},
+        "glassTransitionC": {"value": 72.2, "abs": 2.0},
+        "rubberyPlateauMPa": {"value": 137.0, "rel": 0.08}
+      },
+      "source": "PLA/phSQ paper DOI 10.1007/s10853-024-10328-w, Zenodo 18939740, 2 wt% phSQ DMA; regression expectation (PLA itself is excluded: its global tanδ peak is a 114 °C flow artifact)"
     }
   ]
 }
