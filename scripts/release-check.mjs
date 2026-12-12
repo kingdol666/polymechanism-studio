@@ -107,8 +107,10 @@ const status = run('git', ['status', '--porcelain'])
 if (!status.ok) fail(`git status failed: ${status.stderr.trim()}`)
 // Untracked scratch files (logs, screenshots) and in-place submodule content
 // drift do not affect the artifact; staged/modified repo files block publish.
+// (No trim(): the leading status column of the first line matters.)
+const lines = status.stdout.split('\n').map(line => line.replace(/\r$/u, '')).filter(line => line !== '')
 const nonBlocking = line => line.startsWith('?? ') || line.startsWith(' M ')
-const trackedChanges = status.stdout.trim().split('\n').filter(line => line !== '' && !nonBlocking(line))
+const trackedChanges = lines.filter(line => !nonBlocking(line))
 if (trackedChanges.length > 0 && !options.allowDirty) {
   fail(`working tree has tracked modifications:\n  ${trackedChanges.join('\n  ')}`)
 }
@@ -116,7 +118,7 @@ findings.push({
   check: 'git-clean',
   ok: true,
   dirty: trackedChanges.length > 0,
-  notes: status.stdout.trim().split('\n').filter(line => line !== '' && nonBlocking(line)),
+  notes: lines.filter(line => nonBlocking(line)),
 })
 
 const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD'])
