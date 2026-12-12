@@ -19388,13 +19388,13 @@ __metadata:
 
 "dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz::locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop":
   version: 1.6.8-pm3
-  resolution: "dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz#../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz::hash=c31a41&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
+  resolution: "dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz#../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz::hash=f562fb&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0"
   bin:
     dsh-kb-rag-install: ./install.mjs
-  checksum: 10c0/258738855a0420b6636a9c604d543db69057d10852afd9c1736d1340a47a48282224fe3293935b529517e4fa9c1f0fcc559a74bb36bd56a307166a75deaca416
+  checksum: 10c0/7ab5ad9af1ab1f83a69b94c319375ed6cfd5ccae1316aedcdc11d1d592110f299f58e4bedff4b054f74915ecb56171a0c21fc14a9eb11390f38df1c80c20ad83
   languageName: node
   linkType: hard
 

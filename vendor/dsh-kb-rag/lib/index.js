@@ -1919,7 +1919,7 @@ function apply(ctx) {
     },
   }));
 
-  console.log("[kb-rag] static tools registered (v1.6.8-pm2): kb_ingest / kb_search / kb_rag / kb_zotero / kb_dedup / kb_clear / kb_fetch / kb_scope / kb_stats / kb_status");
+  console.log("[kb-rag] static tools registered (v1.6.8-pm3): kb_ingest / kb_search / kb_rag / kb_zotero / kb_dedup / kb_clear / kb_fetch / kb_scope / kb_stats / kb_status");
   }   // registerAllTools()
 
   registerAllTools();
@@ -2071,7 +2071,7 @@ function apply(ctx) {
     console.error("[kb-rag] commands 服务不可用：/kb 命令未注册（工具与检索不受影响）");
   }
 
-  console.log("[kb-rag] ready (v1.6.8-pm2): 10 tools + " + (commands === undefined ? "no /kb command" : "/kb command"));
+  console.log("[kb-rag] ready (v1.6.8-pm3): 10 tools + " + (commands === undefined ? "no /kb command" : "/kb command"));
 }
 
 export { apply, inject, name };
