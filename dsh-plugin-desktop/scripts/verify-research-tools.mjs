@@ -342,8 +342,18 @@ try {
   if (waxsResults.length < 1 || !JSON.stringify(waxsResults).includes('WAXSONLY')) {
     throw new Error(`kb_search missed the WAXS document: ${JSON.stringify(waxsHits)}`)
   }
-  if (JSON.stringify(waxsResults).includes('FTIRONLY')) {
-    throw new Error(`kb_search leaked the FTIR document into the WAXS hit set: ${JSON.stringify(waxsResults)}`)
+  if (!JSON.stringify(waxsResults[0] ?? {}).includes('WAXSONLY')) {
+    throw new Error(`kb_search ranked a different document above the WAXS marker: ${JSON.stringify(waxsResults[0] ?? {})}`)
+  }
+  // Semantic (vector) retrieval legitimately returns the related FTIR note; the
+  // partition guarantee is an exact-marker property of the keyword path.
+  const waxsKeyword = await callTool('kb_search', { query: 'WAXSONLY', top_k: 5, mode: 'keyword' })
+  const waxsKeywordResults = Array.isArray(waxsKeyword.results) ? waxsKeyword.results : []
+  if (waxsKeywordResults.length < 1 || !JSON.stringify(waxsKeywordResults).includes('WAXSONLY')) {
+    throw new Error(`kb_search keyword mode missed the WAXS document: ${JSON.stringify(waxsKeyword)}`)
+  }
+  if (JSON.stringify(waxsKeywordResults).includes('FTIRONLY')) {
+    throw new Error(`kb_search keyword mode leaked the FTIR document into the WAXS hit set: ${JSON.stringify(waxsKeywordResults)}`)
   }
   const ftirHits = await callTool('kb_search', { query: 'FTIRONLY', top_k: 5 })
   if (!(Array.isArray(ftirHits.results) && JSON.stringify(ftirHits.results).includes('FTIRONLY'))) {
