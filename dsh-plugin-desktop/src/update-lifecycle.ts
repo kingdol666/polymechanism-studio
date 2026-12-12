@@ -284,10 +284,10 @@ class DesktopUpdateLifecycleOwner implements DesktopUpdateLifecycle {
 
   private runManualCheck(): Promise<void> {
     this.manualTask ??= (async () => {
-      if (this.availableVersion !== undefined) {
-        await this.offerDownload(this.availableVersion)
-        return
-      }
+      // A manual click must always re-query the release service. Reusing
+      // `availableVersion` (last background result) once meant a user who
+      // clicked after a newer release shipped was still offered the stale
+      // version the app had remembered at startup.
       const result = await this.startCheck()
       if (this.disposed) return
       const version = this.observeResult(result)

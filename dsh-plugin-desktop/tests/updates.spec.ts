@@ -484,6 +484,27 @@ describe('desktop update Host plugin', () => {
     expect(harness.showManualCheckResult).not.toHaveBeenCalled()
   })
 
+  it('re-queries the release feed on every manual check instead of reusing the startup result', async () => {
+    vi.useFakeTimers()
+    const request = vi.fn()
+      .mockResolvedValueOnce(versionResponse('2.1.0'))
+      .mockResolvedValueOnce(versionResponse('2.2.0'))
+    const confirmDownload = vi.fn(async () => false)
+    const harness = await createHarness({ request, confirmDownload })
+
+    // Background check at startup remembers 2.1.0.
+    await vi.advanceTimersByTimeAsync(testConfig.initialDelayMs)
+    await vi.waitFor(() => {
+      expect(harness.tray.label()).toBe('PolyMechanism Studio 2.1.0 Available')
+    })
+
+    // 2.2.0 ships afterwards; the manual click must see it, not the stale 2.1.0.
+    await harness.tray.invoke()
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(confirmDownload).toHaveBeenCalledWith('2.2.0')
+    expect(harness.tray.label()).toBe('PolyMechanism Studio 2.2.0 Available')
+  })
+
   it('rechecks the version after confirmation and skips a rotated download', async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(versionResponse('2.1.0'))
