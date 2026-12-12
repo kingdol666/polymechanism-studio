@@ -77,14 +77,28 @@ _XLSX_NS = {
 _MAX_XML_BYTES = 64 * 1024 * 1024
 
 
-def _xml_root(data: bytes) -> ET.Element:
+def _read_part(archive: zipfile.ZipFile, name: str) -> bytes:
+    """Decompress one workbook XML part only after its declared size is safe."""
+    info = archive.getinfo(name)
+    if info.file_size > _MAX_XML_BYTES:
+        raise ValueError("workbook XML part exceeds 64 MiB (declared size); refuse to parse")
+    data = archive.read(name)
+    if len(data) > _MAX_XML_BYTES:
+        raise ValueError("workbook XML part exceeds 64 MiB after decompression; refuse to parse")
+    return data
+
+
+def _xml_root(data: bytes, declared_size: int | None = None) -> ET.Element:
     """Parse workbook XML without DTD/entity support.
 
     ``ElementTree`` expands internal entities, so an untrusted .xlsx could
     exhaust memory ("billion laughs"). We have no defusedxml dependency in the
     packaged runtime; rejecting every DOCTYPE/ENTITY declaration before parsing
-    and capping the part size closes that vector for the workbook grammar we use.
+    and capping the part size (declared zip size *and* decompressed bytes)
+    closes that vector for the workbook grammar we use.
     """
+    if declared_size is not None and declared_size > _MAX_XML_BYTES:
+        raise ValueError("workbook XML part exceeds 64 MiB (declared size); refuse to parse")
     if len(data) > _MAX_XML_BYTES:
         raise ValueError("workbook XML part exceeds 64 MiB; refuse to parse")
     lowered = data.lower()
@@ -96,8 +110,8 @@ def _xml_root(data: bytes) -> ET.Element:
 def _xlsx_sheets(path: Path) -> list[tuple[str, str]]:
     """List (sheet name, zip target) pairs from an .xlsx workbook."""
     with zipfile.ZipFile(path) as archive:
-        workbook = _xml_root(archive.read("xl/workbook.xml"))
-        relations = _xml_root(archive.read("xl/_rels/workbook.xml.rels"))
+        workbook = _xml_root(_read_part(archive, "xl/workbook.xml"))
+        relations = _xml_root(_read_part(archive, "xl/_rels/workbook.xml.rels"))
         targets = {node.get("Id"): node.get("Target") or "" for node in relations}
         sheets: list[tuple[str, str]] = []
         node = workbook.find("m:sheets", _XLSX_NS)
@@ -122,7 +136,7 @@ def _xlsx_text(path: Path, sheet_name: str | None = None) -> tuple[str, str, lis
     with zipfile.ZipFile(path) as archive:
         shared: list[str] = []
         if "xl/sharedStrings.xml" in archive.namelist():
-            root = _xml_root(archive.read("xl/sharedStrings.xml"))
+            root = _xml_root(_read_part(archive, "xl/sharedStrings.xml"))
             for item in root.findall("m:si", _XLSX_NS):
                 shared.append("".join(node.text or "" for node in item.iter(
                     f"{{{_XLSX_NS['m']}}}t")))
@@ -137,7 +151,7 @@ def _xlsx_text(path: Path, sheet_name: str | None = None) -> tuple[str, str, lis
                 raise ValueError(
                     "sheet %r not found; available: %s" % (sheet_name, ", ".join(available)))
             chosen = match
-        root = _xml_root(archive.read(chosen[1]))
+        root = _xml_root(_read_part(archive, chosen[1]))
         rows: list[list[str]] = []
         data = root.find("m:sheetData", _XLSX_NS)
         for row in ([] if data is None else data):
