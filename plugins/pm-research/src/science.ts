@@ -16,6 +16,7 @@ export type ScienceTool =
   | 'rheology'
   | 'tga'
   | 'dma'
+  | 'nucleation'
   | 'arrhenius'
   | 'waxs_index'
   | 'import'
@@ -237,6 +238,7 @@ export interface CsvSelection {
   readonly x?: string | undefined
   readonly y?: string | undefined
   readonly z?: string | undefined
+  readonly w?: string | undefined
 }
 
 /** One parsed CSV series. */
@@ -244,6 +246,7 @@ export interface CsvSeries {
   readonly x: readonly number[]
   readonly y: readonly number[]
   readonly z?: readonly number[]
+  readonly w?: readonly number[]
   readonly header: readonly string[]
 }
 
@@ -290,9 +293,11 @@ export async function readCsvSeries(path: string, selection: CsvSelection = {}):
   const xi = pickColumn(header, selection.x, 0)
   const yi = pickColumn(header, selection.y, 1)
   const zi = selection.z === undefined ? -1 : pickColumn(header, selection.z, -1)
+  const wi = selection.w === undefined ? -1 : pickColumn(header, selection.w, -1)
   const x: number[] = []
   const y: number[] = []
   const z: number[] = []
+  const w: number[] = []
   for (const line of lines.slice(1)) {
     const cells = line.split(delimiter)
     const xv = Number(cells[xi])
@@ -303,11 +308,19 @@ export async function readCsvSeries(path: string, selection: CsvSelection = {}):
       if (!Number.isFinite(zv)) continue
       z.push(zv)
     }
+    if (wi >= 0) {
+      const wv = Number(cells[wi])
+      if (!Number.isFinite(wv)) continue
+      w.push(wv)
+    }
     x.push(xv)
     y.push(yv)
   }
   if (x.length < 10) throw new ScienceFailure('DATA_TOO_SHORT', `${path} has fewer than 10 numeric rows`)
-  return zi >= 0 ? { x, y, z, header } : { x, y, header }
+  if (zi >= 0 && wi >= 0) return { x, y, z, w, header }
+  if (zi >= 0) return { x, y, z, header }
+  if (wi >= 0) return { x, y, w, header }
+  return { x, y, header }
 }
 
 /** One delimited dataset with every column preserved as text. */

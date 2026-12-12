@@ -236,7 +236,7 @@ export class PmResearchEngine {
    * hypotheses, mechanism graph, and the knowledge cards linked to it.
    * @param projectId - project to read.
    */
-  async projectState(projectId: EntityId): Promise<Record<string, unknown>> {
+  async buildProjectView(projectId: EntityId): Promise<Record<string, unknown>> {
     const matches = (await this.listProjects()).filter(project => project.id === projectId)
     const project = matches[0]
     if (project === undefined) throw new Error(`project ${projectId} not found`)

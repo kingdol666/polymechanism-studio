@@ -77,6 +77,7 @@ async function analyze(
     readonly xColumn?: string | undefined
     readonly yColumn?: string | undefined
     readonly zColumn?: string | undefined
+    readonly wColumn?: string | undefined
   },
   exec: ToolRunContext,
   engine: PmResearchEngine,
@@ -93,6 +94,7 @@ async function analyze(
       ...(args.xColumn === undefined ? {} : { x: args.xColumn }),
       ...(args.yColumn === undefined ? {} : { y: args.yColumn }),
       ...(args.zColumn === undefined ? {} : { z: args.zColumn }),
+      ...(args.wColumn === undefined ? {} : { w: args.wColumn }),
     })
     const result = await runScience(scienceTool, toRequest(series), { signal: exec.signal })
     if (args.record === false) return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
@@ -535,26 +537,145 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         temperatureColumn: { type: 'string', description: '温度列（°C）' },
         storageColumn: { type: 'string', required: true, description: '储能模量 E′（MPa）' },
         lossColumn: { type: 'string', description: '损耗模量 E″（MPa），可选' },
+        tanDeltaColumn: { type: 'string', description: 'tanδ 列（可选；无 E″ 时直接用它取峰）' },
         plateauRangeC: { type: 'array', items: { type: 'number' }, description: '橡胶平台温度窗 [低, 高] °C' },
         densityKgM3: { type: 'number', description: '密度（kg/m³），给出时计算 Mc' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; temperatureColumn?: string; storageColumn: string; lossColumn?: string
-        plateauRangeC?: number[]; densityKgM3?: number
+        tanDeltaColumn?: string; plateauRangeC?: number[]; densityKgM3?: number
       }, exec) {
         return analyze('pm_dma_analyze', 'dma', {
           ...args,
           xColumn: args.temperatureColumn,
           yColumn: args.storageColumn,
           zColumn: args.lossColumn,
+          wColumn: args.tanDeltaColumn,
         }, exec, engine, series => ({
           temperature: series.x,
           storage: series.y,
           ...(series.z === undefined ? {} : { loss: series.z }),
+          ...(series.w === undefined ? {} : { tanDelta: series.w }),
           ...(args.plateauRangeC === undefined ? {} : { plateauRangeC: args.plateauRangeC }),
           ...(args.densityKgM3 === undefined ? {} : { densityKgM3: args.densityKgM3 }),
         }), result => `DMA: tanδ Tg ${String(result.tanDeltaPeakC)} °C; plateau ${String(result.rubberyPlateauMPa)} MPa; ν ${String(result.crosslinkDensityMolM3)} mol/m³`, resolvePreset)
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_nucleation_analyze',
+      description: '成核密度 vs 球晶生长速率联合判别（POM/SGR 表）。输入 CSV：sample,time,radiusUm[,densityPerMm2]；每个样品做 R(t) 线性回归得 G（含标准误/R²/p），N 给均值与 dN/dt；与 reference 对比：N↑≥25% 且 G 不变=异相成核，G 变化≥10% 且 N 不变=生长主导，二者同时=混合；缺少 N 列时明确判为 insufficient-nucleation-density，不猜机理。',
+      parameters: {
+        ...commonParameters(),
+        dataPath: { type: 'string', required: true, description: '工作区内 CSV：至少 sample/time/radius 三列' },
+        sampleColumn: { type: 'string', description: '样品/条件列（默认第 1 列）' },
+        timeColumn: { type: 'string', description: '时间列（默认第 2 列）' },
+        radiusColumn: { type: 'string', description: '球晶半径 µm 列（默认第 3 列）' },
+        densityColumn: { type: 'string', description: '成核密度 N（mm⁻²）列；省略=未直测' },
+        timeUnit: { type: 'string', enum: ['min', 's'], description: '时间单位（默认 min；s 会换算）' },
+        reference: { type: 'string', description: '参照样品标签（默认第一个出现的样品）' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render },
+      async execute(args: ScienceArgs & {
+        dataPath: string
+        sampleColumn?: string
+        timeColumn?: string
+        radiusColumn?: string
+        densityColumn?: string
+        timeUnit?: 'min' | 's'
+        reference?: string
+      }, exec) {
+        const auth = authorize('pm_nucleation_analyze', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        try {
+          const root = sessionWorkspace(exec.agent)
+          const path = resolveDataPath(args.dataPath, root)
+          const dataset = await readCsvColumns(path, 4)
+          const columnIndex = (name: string | undefined, fallback: number): number =>
+            name === undefined ? fallback : dataset.columns.indexOf(name)
+          const sampleIndex = columnIndex(args.sampleColumn, 0)
+          const timeIndex = columnIndex(args.timeColumn, 1)
+          const radiusIndex = columnIndex(args.radiusColumn, 2)
+          const densityIndex = args.densityColumn === undefined
+            ? dataset.columns.findIndex(name => /density|nuclei|nucleation|per_mm2/iu.test(name))
+            : dataset.columns.indexOf(args.densityColumn)
+          if (sampleIndex < 0 || timeIndex < 0 || radiusIndex < 0) {
+            return toToolJson({
+              ok: false,
+              error: {
+                code: 'INVALID_ARGUMENT',
+                message: `sample/time/radius column not found; header: ${dataset.columns.join(', ')}`,
+              },
+            })
+          }
+          if (args.densityColumn !== undefined && densityIndex < 0) {
+            return toToolJson({
+              ok: false,
+              error: {
+                code: 'INVALID_ARGUMENT',
+                message: `density column ${args.densityColumn} not found; header: ${dataset.columns.join(', ')}`,
+                hint: 'omit densityColumn when nucleus density was not measured; the verdict will say so',
+              },
+            })
+          }
+          const samples: string[] = []
+          const times: number[] = []
+          const radii: number[] = []
+          const density: Array<number | null> = []
+          for (const row of dataset.rows) {
+            const time = Number(row[timeIndex])
+            const radius = Number(row[radiusIndex])
+            if (!Number.isFinite(time) || !Number.isFinite(radius)) continue
+            samples.push((row[sampleIndex] ?? '').trim() || 'sample')
+            times.push(time)
+            radii.push(radius)
+            if (densityIndex >= 0) {
+              const value = Number(row[densityIndex])
+              density.push(Number.isFinite(value) ? value : null)
+            }
+          }
+          if (times.length < 4) {
+            return toToolJson({
+              ok: false,
+              error: { code: 'DATA_TOO_SHORT', message: `${path} has fewer than 4 numeric time/radius rows` },
+            })
+          }
+          const result = await runScience('nucleation', {
+            sample: samples,
+            time: times,
+            radiusUm: radii,
+            ...(densityIndex < 0 ? {} : { density }),
+            timeUnit: args.timeUnit ?? 'min',
+            ...(args.reference === undefined ? {} : { reference: args.reference }),
+          }, { signal: exec.signal })
+          const summary = result.summary as { verdict?: unknown } | undefined
+          const claimSupport = args.claimSupport
+            ?? `成核/生长判别：${String(summary?.verdict ?? 'unknown')}`
+          if (args.record === false) {
+            return toToolJson({ ok: true, data: { analysis: result, evidence: null } })
+          }
+          const recorded = await engine.recordAnalysis(args.projectId, {
+            tool: 'pm_nucleation_analyze',
+            result,
+            dataPath: path,
+            claimSupport,
+            ...(args.polarity === undefined ? {} : { polarity: args.polarity }),
+            ...(args.strength === undefined ? {} : { strength: args.strength }),
+            recordedBy: auth.actor,
+          })
+          return toToolJson({
+            ok: true,
+            data: {
+              analysis: result,
+              evidence: recorded.evidence,
+              artifactPath: recorded.artifactPath,
+              deduped: recorded.deduped,
+            },
+          })
+        } catch (cause) {
+          return toToolJson(failure(cause))
+        }
       },
     }))
 
@@ -615,7 +736,9 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
       description: [
         '把仪器原始导出转换为 tidy CSV + provenance（源文件 SHA-256、编码、分隔符、列映射、单位、换算公式、QC）。',
         '支持：netzsch_dsc（##Temp. 表头/制表符/德式小数/多段扫描，默认取第二段升温）、ta_dsc（Temperature + Heat Flow，W/g 或 mW）、',
+        'netzsch_dma / ta_dma（温度 + E′ + E″/tanδ，模量 GPa/kPa/Pa 自动归一到 MPa；.dm8d 二进制请先在 Proteus 导出 ASCII/TXT）、',
         'zwick_tensile（testXpert III，; 分隔，伸长 mm + 力 N）、instron_tensile（Extension mm + Load N）、rheology_csv（频率/应变 + G′/G″，Hz 自动换 rad/s）、tga_csv（温度 + mass/weight，输出 mass_percent 或 mass_mg）、ftir_csv / saxs_csv / generic_csv。',
+        'Excel：.xlsx/.xlsm 自动读取（zip+XML，禁止 DTD/实体，工作表名可指定，provenance 记录用到的页签与全部页签）；旧版 .xls 需另存为 xlsx/csv。',
         'Zwick/Instron 的力/位移导出必须给 gaugeLengthMm 与 areaMm2；不给就报错，绝不猜截面。',
         '热流单位原样保留（mW / mW/mg / W/g），在 provenance.suggestedArgs.heatFlowUnit 里交给 pm_dsc_analyze，不静默换算。',
       ].join('\n'),
@@ -624,20 +747,22 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         dataPath: { type: 'string', required: true, description: '仪器原始导出文件' },
         kind: {
           type: 'string',
-          description: '格式：auto（默认，按表头嗅探）/ netzsch_dsc / ta_dsc / zwick_tensile / instron_tensile / tga_csv / ftir_csv / saxs_csv / generic_csv',
+          description: '格式：auto（默认，按表头嗅探）/ netzsch_dsc / ta_dsc / netzsch_dma / ta_dma / zwick_tensile / instron_tensile / tga_csv / ftir_csv / saxs_csv / generic_csv',
         },
         gaugeLengthMm: { type: 'number', description: '拉伸标距（mm），力/位移导出必需' },
         areaMm2: { type: 'number', description: '拉伸截面积（mm²），力导出必需' },
         sampleMassMg: { type: 'number', description: 'DSC 样品质量（mg），记录到 provenance 并用于单位归一' },
         xColumn: { type: 'string', description: '显式指定 x 列表头（覆盖别名嗅探）' },
         yColumn: { type: 'string', description: '显式指定 y 列表头' },
+        sheetName: { type: 'string', description: '.xlsx/.xlsm 工作表名（默认第一个；错误会列出全部页签）' },
         outputDir: { type: 'string', required: true, description: '输出目录（工作区内，写 <name>_tidy.csv 与 <name>_import.json）' },
         name: { type: 'string', description: '输出文件基名（默认源文件名）' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; kind?: string; gaugeLengthMm?: number; areaMm2?: number
-        sampleMassMg?: number; xColumn?: string; yColumn?: string; outputDir: string; name?: string
+        sampleMassMg?: number; xColumn?: string; yColumn?: string; sheetName?: string
+        outputDir: string; name?: string
       }, exec) {
         const auth = authorize('pm_import_instrument', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
@@ -646,7 +771,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           const path = resolveDataPath(args.dataPath, root)
           const outDir = resolveDataPath(args.outputDir, root)
           const request: Record<string, unknown> = { path, outputDir: outDir }
-          for (const key of ['kind', 'gaugeLengthMm', 'areaMm2', 'sampleMassMg', 'xColumn', 'yColumn', 'name'] as const) {
+          for (const key of ['kind', 'gaugeLengthMm', 'areaMm2', 'sampleMassMg', 'xColumn', 'yColumn', 'sheetName', 'name'] as const) {
             if (args[key] !== undefined) request[key] = args[key]
           }
           const result = await runScience('import' as ScienceTool, request, { signal: exec.signal })

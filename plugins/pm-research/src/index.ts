@@ -11,6 +11,10 @@ import { registerSkills } from './skills.ts'
 /** Version of the pm HTTP surface served under `/pm/*`. Bump on breaking changes. */
 export const PM_SURFACE_VERSION = 2 as const
 
+/** Project ids minted by pm_project_create: PR-<ordinal>-<hash4>. The route
+ * accepts nothing else, so a hand-mangled path cannot reach the store. */
+const PROJECT_ID_PATTERN = /^PR-[A-Za-z0-9-]{1,64}$/u
+
 /** Identity and capability report served by `/pm/health`. */
 export interface PmHealthReport {
   /** Always true while the route answers. */
@@ -133,20 +137,30 @@ export function apply(ctx: Context, config: PmResearchConfig = {}): void {
             }
             if (stateMatch !== null) {
               const projectId = decodeURIComponent(stateMatch[1] ?? '')
-              return engine.projectState(projectId)
+              if (!PROJECT_ID_PATTERN.test(projectId)) {
+                const invalid = new Error(`invalid project id: ${projectId}`) as Error & { statusCode?: number }
+                invalid.statusCode = 400
+                throw invalid
+              }
+              return engine.buildProjectView(projectId)
             }
             return { error: 'unknown pm route' }
           }
           void produce().then(
             data => { writePmJson(res, { ok: true, data }) },
             cause => {
-              res.statusCode = 500
+              const status = (cause as { statusCode?: unknown } | undefined)?.statusCode
+              const code = status === 400 ? 400 : 500
+              res.statusCode = code
               res.setHeader('cache-control', 'no-store')
               res.setHeader('content-type', 'application/json; charset=utf-8')
               res.setHeader('x-content-type-options', 'nosniff')
               res.end(JSON.stringify({
                 ok: false,
-                error: { code: 'INTERNAL', message: cause instanceof Error ? cause.message : String(cause) },
+                error: {
+                  code: code === 400 ? 'INVALID_PROJECT_ID' : 'INTERNAL',
+                  message: cause instanceof Error ? cause.message : String(cause),
+                },
               }))
             },
           )
@@ -211,6 +225,7 @@ export function registeredTools(): readonly string[] {
     'pm_dsc_analyze',
     'pm_tga_analyze',
     'pm_dma_analyze',
+    'pm_nucleation_analyze',
     'pm_arrhenius_fit',
     'pm_waxs_index',
     'pm_tensile_analyze',
