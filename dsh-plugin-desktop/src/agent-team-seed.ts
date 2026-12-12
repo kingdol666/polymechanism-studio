@@ -127,7 +127,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_recall',
       'domain_remember',
     ],
-    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing'],
+    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
     contract: '输出：{"findings":[],"hypotheses":[],"evidenceIds":[],"gaps":[],"nextActions":[]}',
   },
   {
@@ -175,7 +175,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pwsh',
       'todo_write',
     ],
-    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing'],
+    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
     contract: '输出：{"measurements":[],"conditions":[],"evidenceIds":[],"fitQuality":{},"gaps":[]}',
   },
   {
@@ -217,7 +217,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pwsh',
       'todo_write',
     ],
-    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing', 'thermal-analysis', 'waxs-indexing'],
+    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing', 'thermal-analysis', 'waxs-indexing', 'kinetics-analysis', 'knowledge-curation'],
     contract: '输出：{"model":"","parameters":{},"goodnessOfFit":{},"predictions":[],"limits":[],"evidenceIds":[]}',
   },
   {
@@ -267,7 +267,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_recall',
       'domain_remember',
     ],
-    skills: ['literature-review', 'lit-library', 'kb-grounded-answer', 'doc-routing', 'domain-routing'],
+    skills: ['literature-review', 'lit-library', 'kb-grounded-answer', 'doc-routing', 'domain-routing', 'knowledge-curation'],
     contract: '输出：{"papers":[{"doi":"","title":"","year":0,"quartile":""}],"quotes":[{"text":"","page":0,"doi":""}],"evidenceIds":[],"gaps":[]}；库内无命中必须写 gaps，不得编造。',
   },
   {
@@ -446,6 +446,15 @@ const UPGRADE_NUCLEATION_270: Readonly<Record<string, readonly string[]>> = Obje
   modeler: ['pm_nucleation_analyze'],
 })
 
+/** 2.7.0 skills round: the three new methodology skills. Skills-only stage so
+ * a store that already has the PR-2/PR-5 tool rounds still upgrades. */
+const UPGRADE_SKILLS_270: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  physicist: ['dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
+  characterization: ['dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
+  modeler: ['kinetics-analysis', 'knowledge-curation'],
+  literature: ['knowledge-curation'],
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -482,6 +491,7 @@ function upgradeAgentStore(
     const research = UPGRADE_RESEARCH_261[blueprint.name]
     const research270 = UPGRADE_RESEARCH_270[blueprint.name]
     const nucleation = UPGRADE_NUCLEATION_270[blueprint.name] ?? []
+    const skills270 = UPGRADE_SKILLS_270[blueprint.name] ?? []
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -502,7 +512,9 @@ function upgradeAgentStore(
       research270.tools.every(tool => existingTools.includes(tool))
       && research270.skills.every(skill => existingSkills.includes(skill)))
     const hasNucleation = nucleation.every(tool => existingTools.includes(tool))
-    if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270 && hasNucleation) continue
+    const hasSkills270 = skills270.every(skill => existingSkills.includes(skill))
+    if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270
+      && hasNucleation && hasSkills270) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -610,6 +622,17 @@ function upgradeAgentStore(
         changed = true
       } else {
         logger?.info(`agent team: ${blueprint.name} has a customized whitelist; nucleation tool not added`)
+      }
+    }
+
+    if (skills270.length > 0 && !hasSkills270) {
+      const priorSkills = blueprint.skills.filter(skill => !skills270.includes(skill))
+      const stillPristine = nextSkills.every(skill => priorSkills.includes(skill))
+      if (stillPristine) {
+        for (const skill of skills270) if (!nextSkills.includes(skill)) nextSkills.push(skill)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized skill list; 2.7.0 skills not added`)
       }
     }
 

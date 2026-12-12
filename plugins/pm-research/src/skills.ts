@@ -33,6 +33,9 @@ export const PM_SKILL_NAMES: readonly string[] = Object.freeze([
   'fastpath-6curve',
   'thermal-analysis',
   'waxs-indexing',
+  'dma-analysis',
+  'kinetics-analysis',
+  'knowledge-curation',
 ])
 
 /** Repo skills directory, resolved from this module so both dev and packaged hosts find it. */

@@ -138,6 +138,9 @@ const SKILLS = [
   'fastpath-6curve',
   'thermal-analysis',
   'waxs-indexing',
+  'dma-analysis',
+  'kinetics-analysis',
+  'knowledge-curation',
 ]
 
 function quietLogger(): {
@@ -319,6 +322,29 @@ describe('seedAgentTeam', () => {
     expect(literature.tools).toContain('pm_evidence_record')
     const reviewer = after.agents.find((agent: { name: string }) => agent.name === 'reviewer')
     expect(reviewer.tools).not.toContain('domain_bootstrap')
+  })
+
+  it('adds the 2.7.0 method skills to a pristine 2.6.x store', async () => {
+    const dir = home()
+    await seedAgentTeam(dir, TOOLS, SKILLS)
+    const file = join(dir, 'agent-skill', 'agents.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    for (const agent of store.agents) {
+      agent.skills = agent.skills.filter((skill: string) => !['dma-analysis', 'kinetics-analysis', 'knowledge-curation'].includes(skill))
+    }
+    writeFileSync(file, JSON.stringify(store, null, 2))
+
+    const result = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(result.upgraded).toContain('physicist')
+    const after = JSON.parse(readFileSync(file, 'utf8'))
+    const physics = after.agents.find((agent: { name: string }) => agent.name === 'physicist')
+    const literature = after.agents.find((agent: { name: string }) => agent.name === 'literature')
+    expect(physics.skills).toContain('dma-analysis')
+    expect(physics.skills).toContain('kinetics-analysis')
+    expect(physics.skills).toContain('knowledge-curation')
+    expect(literature.skills).toContain('knowledge-curation')
+    const reviewer = after.agents.find((agent: { name: string }) => agent.name === 'reviewer')
+    expect(reviewer.skills).not.toContain('knowledge-curation')
   })
 
   it('does not upgrade a customized whitelist', async () => {
