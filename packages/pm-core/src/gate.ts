@@ -53,6 +53,13 @@ export interface GateInput {
   /** Competitors with exclusion state (kind='claim'/'hypothesis'). */
   readonly competitors?: readonly { readonly statement: string; readonly excluded: boolean }[] | undefined
   /**
+   * Conclusion direction (kind='hypothesis'). A refutation is concluded by
+   * evidence against the hypothesis itself, so the competitor-exclusion rule
+   * (G-COMPETE) does not apply to it; omit for claims, which always need a
+   * ruled-out alternative.
+   */
+  readonly conclusion?: 'supported' | 'refuted' | undefined
+  /**
    * Result of an out-of-band DOI resolution (kind='edge', established edges).
    * Omitted means "not checked": the verdict degrades to warn instead of
    * claiming a verified source.
@@ -111,7 +118,12 @@ export function evaluateGate(input: GateInput): GateVerdict {
   if (input.kind === 'optics' && input.optics !== undefined) {
     checks.push(opticsCheck(input.optics))
   }
-  if ((input.kind === 'claim' || input.kind === 'hypothesis') && input.competitors !== undefined) {
+  if ((input.kind === 'claim' || input.kind === 'hypothesis') && input.competitors !== undefined
+      && input.conclusion !== 'refuted') {
+    // A refutation stands on evidence against the hypothesis itself; demanding
+    // an excluded alternative there made pure falsification unrecordable (the
+    // refuted hypothesis is its own subject, so there is no competitor to
+    // declare). G-COMPETE guards positive conclusions and claims only.
     checks.push(competitorCheck(input.competitors))
   }
   if (input.kind === 'claim' || input.kind === 'hypothesis') {

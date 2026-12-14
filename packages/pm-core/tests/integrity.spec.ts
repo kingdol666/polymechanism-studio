@@ -45,6 +45,32 @@ describe('scientific gate conclusiveness', () => {
     expect(verdict.checks.find(check => check.rule === 'G-COMPETE')?.ok).toBe(false)
   })
 
+  it('does not demand a competitor for a pure refutation', () => {
+    // A refutation is concluded by evidence against the hypothesis itself:
+    // G-COMPETE would make falsification unrecordable, so it must not apply.
+    const contradicts = {
+      id: 'EV-2-beef',
+      claimSupport: 'measured Tg rises while the hypothesis predicts a drop',
+      polarity: 'contradicts' as const,
+      strength: 'strong' as const,
+      sourceRef: { type: 'doi' as const, ref: '10.1000/x' },
+      hash: 'b'.repeat(64),
+      recordedBy: 'preset:polymer-physicist',
+      recordedAt: '2026-01-01T00:00:00Z',
+    }
+    const verdict = evaluateGate({
+      kind: 'hypothesis', evidence: [contradicts], competitors: [], conclusion: 'refuted',
+    })
+    expect(verdict.checks.find(check => check.rule === 'G-COMPETE')).toBeUndefined()
+    expect(verdict.verdict).toBe('pass')
+    // Positive conclusions still need the excluded competitor.
+    const supported = evaluateGate({
+      kind: 'hypothesis', evidence: [{ ...contradicts, polarity: 'supports' }], competitors: [], conclusion: 'supported',
+    })
+    expect(supported.checks.find(check => check.rule === 'G-COMPETE')?.ok).toBe(false)
+    expect(supported.verdict).toBe('block')
+  })
+
   it('warns when an established edge equation has no units', () => {
     const strongEvidence = {
       id: 'EV-1-abcd',

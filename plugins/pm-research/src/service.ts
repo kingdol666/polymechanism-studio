@@ -359,7 +359,7 @@ export class PmResearchEngine {
             statement,
             excluded: (excludedCompetitors ?? []).includes(statement),
           }))
-      const gate = evaluateGate({ kind: 'hypothesis', evidence: bound, competitors })
+      const gate = evaluateGate({ kind: 'hypothesis', evidence: bound, competitors, conclusion: to })
       if (gate.verdict === 'block') {
         const failed = gate.checks.filter(check => !check.ok).map(check => check.detail).join('; ')
         return { legal: false, reason: `scientific gate blocked the conclusion: ${failed}` }
