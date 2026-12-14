@@ -2,6 +2,9 @@
 
 基于 2.7.0 双模型真实科研验收（PLA/phSQ，DOI 10.1007/s10853-024-10328-w）实测发现的缺陷修复版。
 
+安装包：`PolyMechanism-Studio-2.7.1-x64-Setup.exe`，384,643,268 bytes
+SHA-256：`9af652adae65ceebc88060f9b1ad3439130249352329394c290f164690c9a4df`
+
 ## 修复（两轮真实作业实测命中）
 
 - **仪器导入（T1/T2/T3）**：引号包裹的 `##` 表头（Zenodo/Mendeley 再导出）不再误判为 generic 导致 QC 崩溃；`##Temp;Time;Mass;DTG` 型 TGA 正确路由 TGA 导入器（不再把 Time 当热流）；Netzsch `Damping Factor` 识别为 tanδ 别名。
