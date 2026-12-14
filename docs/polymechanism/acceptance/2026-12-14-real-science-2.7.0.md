@@ -130,6 +130,27 @@ qwen 独有发现：5 phSQ 出现 467.9 °C 第二失重台阶（4.5%）、纯 p
 
 **模型侧观察**：qwen-flash 深度推理单轮可达 23 min、输出 ~15 tok/s（deepseek-flash-2 ~56 tok/s），同等作业壁钟时间约多 30%；纪律性与诚实性表现相当（不猜数值、不伪造 N、伪峰如实登记），工具选择与独立交叉验证行为（自写脚本对拍工具输出）甚至更主动。
 
+## 7b. 2.7.1 安装版实机验收（PLA271 会话，2026-12-15）
+
+2.7.1 安装包构建（`Verified the x64 primary runtime` 通过，384,643,268 B，SHA-256 `9af652adae65ceeb…c9a4df`）→ 静默安装 → **显式环境启动**（`KB_RAG_PYTHON` 指向 `~/.pmstudio/kb-rag-venv`，进程树环境实测确认）→ CDP 探针：UA `PolyMechanismStudio/2.7.1`、`/pm/health` 49 工具、模型 qwen-flash。随后 qwen-flash 会话（项目 PR-31-59a8，1 轮 / 12 任务 / 证据 19 条链 verify=true）在 2.7.1 上重跑真实 PLA/phSQ 作业并逐项核验修复，报告 `analysis-271/report/PLA271-acceptance-2_7_1.md`，末行 **`VERDICT: MATCH`，修复点 12/12 PASS**：
+
+| # | 修复点 | 实机关键返回 |
+| --- | --- | --- |
+| 1 | T1/T2a 引号 `##` DSC | format=netzsch_dsc，QC PASS 8/8（旧版 generic→QC 崩溃） |
+| 2 | T1/T2b TGA 路由 | format=tga_csv，Mass/%→mass_percent，QC PASS 7/7（旧版 Time 当热流） |
+| 3 | T1/T2c DMA 单位 | format=ta_dma，`Pa -> MPa (/1e6)` 警告，storage_MPa |
+| 4 | T4 域注册表 | project.domain="pla-phsq"（旧版枚举拒绝） |
+| 5 | DMA 峰窗 | tanDeltaPeakC=66.1（窗内）+ tanDeltaGlobalPeakC=114/7.39（伪峰并列） |
+| 6 | DSC/TGA 真实计算 | Tg/Tm/ΔHm/Xc 全表 + normalizedToMW=true 单位裁决；TGA onset/Td/残渣全表 |
+| 7 | T7 sign 列表 | `["a>0"]` 被接受，4 假设结构化输出 |
+| 8 | T5 纯否证 | HY-1-f641 → refuted，未声明 excludedCompetitor 合法入账 |
+| 9 | T17 分页 | offset=0→returned=5/total=17；ids 直读 total=1 |
+| 10 | T4 记忆 id 直读 | mem-13-bd8c3e 原文逐字返回（score=1） |
+| 11 | 向量检索 | kb_search hybrid+rerank 命中 score 0.9998；kb_stats 25 块=25 向量无缺失 |
+| 12 | 知识卡闭环 | KC-p-11-304d propose→reviewer approve→入库可检索 |
+
+数据质量纪律保持：负残渣（−0.60%/−0.41%）、SGR 6 处 Excel 时间串、DMA 5 文件采样 QC FAIL、paper.pdf 损坏（题录经 DOI/Crossref，正文数值 GAP）、N 无直测（insufficient-nucleation-density）全部如实登记不静默剔除。
+
 ## 8. 产物索引
 
 - qwen 轮报告：`cases/pla-phsq-2.7/analysis-qwen/report/PLA270QW_acceptance_report.{md,html}` + `payload.json`
