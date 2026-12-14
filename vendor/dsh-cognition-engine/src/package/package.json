@@ -1,6 +1,6 @@
 {
   "name": "dsh-cognition-engine",
-  "version": "0.14.0-pm4",
+  "version": "0.14.0-pm5",
   "type": "module",
   "description": "DSH cognition engine: bitemporal memory, constructivist schema graph, mood state machine, dialectical reflection, long-horizon tasks",
   "license": "MIT",

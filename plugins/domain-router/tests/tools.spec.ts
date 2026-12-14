@@ -122,6 +122,15 @@ describe('domain tools', () => {
     expect(recalls).toHaveLength(2)
     expect((recalled.hits as Array<Record<string, unknown>>).every(hit => typeof hit.domain === 'string')).toBe(true)
 
+    // By-id audit recall: passes memoryId through and does not need a query.
+    const byId = await call('domain_recall', { memoryId: 'mem-8-b5985b' })
+    expect(byId.ok).toBe(true)
+    expect(recalls.at(-1)?.memoryId).toBe('mem-8-b5985b')
+    expect(recalls.at(-1)?.query).toBe('')
+
+    const noArgs = await call('domain_recall', {})
+    expect((noArgs.error as Record<string, unknown>)?.code).toBe('INVALID_ARGUMENT')
+
     const badProject = await call('domain_route', { question: 'PVA', projectId: 'PR-404' })
     expect((badProject.error as Record<string, unknown>)?.code).toBe('PROJECT_NOT_FOUND')
 

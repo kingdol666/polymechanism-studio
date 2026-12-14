@@ -36,7 +36,7 @@ const LITERATURE_BUNDLES = Object.freeze({
   'dsh-zotero-skill': '0.5.5',
   'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz'),
   'dsh-lit-library': '0.2.1',
-  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz'),
+  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm5.tgz'),
 })
 const KB_TOOLS = Object.freeze([
   'kb_ingest', 'kb_search', 'kb_rag', 'kb_stats', 'kb_fetch',
@@ -429,6 +429,17 @@ try {
   if (!(prefRecall.count >= 1) || !JSON.stringify(prefRecall).includes('不确定度')) {
     throw new Error(`cognition_recall missed the preference partition: ${JSON.stringify(prefRecall)}`)
   }
+  // By-id audit recall: semantic Top-K does not guarantee an early fact is
+  // returned, and reviewers need the exact original text of one memory.
+  const byIdRecall = await callTool('cognition_recall', { memoryId: projectMemory?.stored?.id })
+  if (byIdRecall?.count !== 1 || !JSON.stringify(byIdRecall).includes('PVA-WAXS 分区')) {
+    throw new Error(`cognition_recall memoryId lookup failed: ${JSON.stringify(byIdRecall)}`)
+  }
+  const missingIdRecall = await callTool('cognition_recall', { memoryId: 'mem-404-0000' })
+  if (missingIdRecall?.count !== 0) {
+    throw new Error(`cognition_recall memoryId miss must return zero hits: ${JSON.stringify(missingIdRecall)}`)
+  }
+  process.stdout.write('verify-research-tools: cognition memoryId audit recall passed\n')
 
   if (process.env.VERIFY_SIM === '1') {
     const project = await callTool('pm_project_create', {

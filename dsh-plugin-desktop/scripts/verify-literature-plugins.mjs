@@ -36,7 +36,7 @@ const LITERATURE_BUNDLES = Object.freeze({
   'dsh-zotero-skill': '0.5.5',
   'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz'),
   'dsh-lit-library': '0.2.1',
-  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm4.tgz'),
+  'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm5.tgz'),
 })
 const KB_TOOLS = Object.freeze([
   'kb_ingest', 'kb_search', 'kb_rag', 'kb_stats', 'kb_fetch',

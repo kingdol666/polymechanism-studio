@@ -299,9 +299,10 @@ export function registerDomainTools(ctx: Context, options: DomainRouterOptions):
 
     scope.tools.register(defineTool({
       name: 'domain_recall',
-      description: '召回领域经验记忆：默认同域同项目；跨域需 confirmCrossDomain=true，只展开相关域并标注 domain。',
+      description: '召回领域经验记忆：默认同域同项目；跨域需 confirmCrossDomain=true，只展开相关域并标注 domain。传 memoryId 时按 id 直读一条记忆（审计复核用），query 可省略。',
       parameters: {
-        query: { type: 'string', required: true, description: '检索语句。' },
+        query: { type: 'string', description: '检索语句；传 memoryId 时可省略。' },
+        memoryId: { type: 'string', description: '按 id 直读一条记忆（如 mem-8-b5985b），绕过语义 Top-K。' },
         mode: { type: 'string', enum: ['strict', 'historical', 'belief', 'associative'] },
         limit: { type: 'integer' },
         projectId: { type: 'string' },
@@ -334,6 +335,12 @@ export function registerDomainTools(ctx: Context, options: DomainRouterOptions):
         }
         const recall = tools.get('cognition_recall')
         if (recall === undefined) return error('UNAVAILABLE', 'cognition_recall 未注册')
+        const memoryId = typeof args.memoryId === 'string' && args.memoryId.trim().length > 0
+          ? args.memoryId.trim()
+          : undefined
+        if (memoryId === undefined && (args.query ?? '').trim().length === 0) {
+          return error('INVALID_ARGUMENT', 'query 与 memoryId 至少给一个')
+        }
         const merged: Array<Record<string, unknown>> = []
         for (const id of domains) {
           const tags = [
@@ -343,7 +350,8 @@ export function registerDomainTools(ctx: Context, options: DomainRouterOptions):
             ...callerTags.filter(tag => !/^(project|domain|workspace):/u.test(tag)),
           ]
           const result = parseToolResult(await recall.execute({
-            query: args.query,
+            query: args.query ?? '',
+            ...(memoryId === undefined ? {} : { memoryId }),
             ...(args.mode === undefined ? {} : { mode: args.mode }),
             ...(args.limit === undefined ? {} : { limit: args.limit }),
             tags,

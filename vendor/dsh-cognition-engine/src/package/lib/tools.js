@@ -161,12 +161,17 @@ export function createTools(deps) {
                     type: 'string',
                     description: '工作区 id（内部；缺省由会话 cwd 派生）。scope=workspace 时用于隔离。',
                 },
+                memoryId: {
+                    type: 'string',
+                    description: '按 id 直读一条记忆（审计用）：语义 Top-K 不保证命中旧条目；给了 memoryId 时 query 可省略。',
+                },
             },
         },
         output: textOutput,
         async execute(args, exec) {
             const input = asRecord(args);
-            const query = requireString(input, 'query');
+            const memoryId = optionalString(input, 'memoryId');
+            const query = memoryId === undefined ? requireString(input, 'query') : optionalString(input, 'query') ?? '';
             const rawMode = optionalString(input, 'mode') ?? 'strict';
             if (rawMode !== 'strict' && rawMode !== 'historical' && rawMode !== 'belief' && rawMode !== 'associative') {
                 throw new Error('mode 只能是 strict / historical / belief / associative');
@@ -200,6 +205,32 @@ export function createTools(deps) {
             if (input.render === true) {
                 logRecall(memory.recall(query, options), true);
                 return JSON.stringify(memory.render(query, options));
+            }
+            if (memoryId !== undefined) {
+                // 按 id 直读：复核/审计需要「这条记忆原文是什么」，语义 Top-K
+                // 不保证命中早期条目。可见性与召回同一套过滤（mode/scope/域）。
+                const fact = memory.all().find((item) => item.id === memoryId);
+                if (fact === undefined || fact.deletedAt !== undefined
+                    || !memory.visible(fact, rawMode, options, Date.now())
+                    || !memory.visibleByScope(fact, options)) {
+                    return JSON.stringify({ mode: rawMode, count: 0, hits: [], memoryId });
+                }
+                return JSON.stringify({
+                    mode: rawMode,
+                    count: 1,
+                    hits: [{
+                        id: fact.id,
+                        subject: fact.subject,
+                        content: fact.content,
+                        score: 1,
+                        similarity: 1,
+                        decay: 1,
+                        validFrom: fact.validFrom,
+                        validTo: fact.validTo,
+                        supersededBy: fact.supersededBy,
+                        confidence: memoryConfidence(fact),
+                    }],
+                });
             }
             const hits = memory.recall(query, options);
             logRecall(hits, false);
