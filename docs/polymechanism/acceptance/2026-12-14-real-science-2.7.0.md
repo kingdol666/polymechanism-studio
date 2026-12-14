@@ -151,6 +151,23 @@ qwen 独有发现：5 phSQ 出现 467.9 °C 第二失重台阶（4.5%）、纯 p
 
 数据质量纪律保持：负残渣（−0.60%/−0.41%）、SGR 6 处 Excel 时间串、DMA 5 文件采样 QC FAIL、paper.pdf 损坏（题录经 DOI/Crossref，正文数值 GAP）、N 无直测（insufficient-nucleation-density）全部如实登记不静默剔除。
 
+## 7c. UI 增强与前端美化轮（2026-12-15，dev 构建实机截图）
+
+基于三轮验收中的人工巡检问题（工作台默认选中旧项目、机理标签无可视全貌、证据缺分布统计、知识卡长文本墙、文献页空态无出路）与视觉审查：
+
+| 增强 | 实现 | 实机验证（CDP 截图） |
+| --- | --- | --- |
+| 项目列表排序 + 上次选择记忆 | `/pm/projects` 返回 `createdAt` 且按新→旧排序；工作台 `localStorage` 记住上次所选项目 | 31 项目列表最新 `PR-31-59a8` 排首位；重开后恢复上次选择 |
+| 机理图谱 SVG | 手写 SVG 5 列分层（condition/process/structure/property/material），established 实线实色、candidate 细线、decreases 虚线，底部分类图例 | PVA 项目 23 节点 / 23 边全部渲染（`paths:23, nodes:23`） |
+| 证据分布条 | 极性比例条 + supports/neutral/refutes 图例 + 强度分段 | `支持 0 · 中性 18 · 反驳 1`，强度 `强 1 / 中 18 / 弱 0` |
+| 知识卡折叠 | 折叠行 = 状态徽章 + 类型 + 关联证据数 + 140 字摘要，点开看全文；`aria-expanded` | 9 张卡折叠态；展开/收起交替可用 |
+| 概览 KPI 瓦片 | 4 瓦片（证据/假设/机理/链上记录）可点跳转对应标签 | 概览页 4 瓦片 + 顶部色条 |
+| 文献页空态出口 | 空集合内嵌「扫描未入库 PDF」按钮；索引概览 4 张 KPI 卡 | 0 篇 pdf 空态一键扫描入口；KPI 卡 论文 0/报告 0/手记 4/向量 11 |
+| 视觉层 | hero 点阵光晕、专家 chip/快捷卡上浮细节、tab 下划线指示、面板圆角与层级、深色 palette 精修（`--pm-shadow-float`） | light/dark 截图各 6 张审查通过 |
+| 渲染优化 | 列表行 `content-visibility:auto` + `contain-intrinsic-size`；`reduced-motion` 覆盖全部新表面；旧 `pm-wb-*` 死 CSS 清理 8.9 KB | 滚动稳定；无动画残影 |
+
+测试：client-pm-studio 13、client-pm-workbench **8**（+2 新增：证据分布/机理图谱、知识卡折叠）、client-literature 4、theme-presenter 2、sidebar-dom-anchor 6 = **31/31**；`typecheck` EXIT=0；desktop 全量构建 EXIT=0；pm-research 20 文件 / 69 tests；`verify:research` EXIT=0（新增 newest-first 断言）。
+
 ## 8. 产物索引
 
 - qwen 轮报告：`cases/pla-phsq-2.7/analysis-qwen/report/PLA270QW_acceptance_report.{md,html}` + `payload.json`
