@@ -39,7 +39,9 @@ Supported forms:
 
 from __future__ import annotations
 
+import json
 import math
+import re
 
 import numpy as np
 
@@ -408,8 +410,31 @@ def _evaluate_term(term, columns, rows, options, warnings):
         "k": metrics["k"],
         "predictions": {},
     }
-    # Sign constraints on fitted coefficients.
-    signs = term.get("coefficient_signs") or {}
+    # Sign constraints on fitted coefficients. The documented shape is an
+    # object {coefficient: ">0"|"<0"}; tolerate list entries ("name>0",
+    # "name:>0") that callers send when guessing the schema, and fail with a
+    # readable error instead of AttributeError otherwise.
+    raw_signs = term.get("coefficient_signs") or {}
+    if isinstance(raw_signs, str):
+        try:
+            raw_signs = json.loads(raw_signs)
+        except ValueError:
+            raw_signs = {"": raw_signs}
+    signs: dict[str, str] = {}
+    if isinstance(raw_signs, dict):
+        signs = {str(name): str(rule) for name, rule in raw_signs.items()}
+    elif isinstance(raw_signs, (list, tuple)):
+        entry_pattern = re.compile(r"^(.+?)\s*[:=]?\s*(>0|<0)$")
+        for item in raw_signs:
+            entry = str(item).strip()
+            matched = entry_pattern.match(entry)
+            if matched is None:
+                warnings.append("coefficient_signs entry %r lacks a coefficient name; ignored" % entry)
+            else:
+                signs[matched.group(1).strip()] = matched.group(2)
+    elif raw_signs:
+        return {"response": response_name,
+                "error": 'coefficient_signs must be an object like {"coefficient": ">0"}'}
     violations = []
     params = result["params"]
     for name, rule in signs.items():

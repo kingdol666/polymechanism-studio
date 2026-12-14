@@ -343,6 +343,70 @@ def main() -> int:
             and xlsx_import["columns"][1] == "storage_MPa"
         )
 
+        # Quoted `##` re-exports: Zenodo/Mendeley wrap every cell in quotes, so
+        # the structural `##` marker hides behind a leading quote. A quoted
+        # TGA header must route to the TGA importer (not DSC, which picked the
+        # Time column as heat flow), and a quoted DSC header must still route
+        # to the Netzsch DSC importer.
+        tga_lines = ['"Temp./°C";"Time/min";"Mass/%";"DTG/(%/min)"']
+        for index in range(30):
+            temp = 30.0 + index * 10.0
+            tga_lines.append(f'"{temp:.2f}";"{index * 0.5:.2f}";"{100.0 - 0.4 * index:.3f}";"-{0.1 + 0.02 * index:.3f}"')
+        (src / "TGA_quoted.txt").write_text("\n".join(tga_lines) + "\n", encoding="utf-8")
+        tga_import = import_instrument(src / "TGA_quoted.txt", output_dir=out)
+        dsc_quoted_lines = ['"##Temp./°C";"DSC/(mW/mg)";"Sensitivity/(mW/mg)";"Segment"']
+        for index in range(120):
+            temp = -50.0 + index * 2.0
+            dsc_quoted_lines.append(f'"{temp:.2f}";"{-0.1 + 0.01 * index:.4f}";"0.0120";"2"')
+        (src / "DSC_quoted.txt").write_text("\n".join(dsc_quoted_lines) + "\n", encoding="utf-8")
+        dsc_quoted_import = import_instrument(src / "DSC_quoted.txt", output_dir=out)
+        checks["import_quoted_hash_headers"] = (
+            tga_import["format"] == "tga_csv"
+            and tga_import["columns"] == ["temperature_C", "mass_percent"]
+            and tga_import["provenance"]["mapping"]["massColumn"] == "Mass/%"
+            and dsc_quoted_import["format"] == "netzsch_dsc"
+            and dsc_quoted_import["columns"][0] == "temperature_C"
+            and dsc_quoted_import["qc"]["status"] in ("PASS", "WARN")
+        )
+
+        # Generic imports have no plausibility range; QC must skip the range
+        # check instead of unpacking None (crash on any generic import).
+        generic_qc = qc_series("generic", np.arange(0.0, 12.0, 0.1), np.sin(np.arange(0.0, 12.0, 0.1)))
+        checks["qc_generic_range_safe"] = (
+            isinstance(generic_qc, dict) and generic_qc.get("status") in ("PASS", "WARN")
+            and all(c["name"] != "range" for c in generic_qc.get("checks", []))
+        )
+
+        # mechanism_screen coefficient_signs: the documented shape is an
+        # object, but agents also send lists ("name>0") or bare lists; the
+        # screen must normalize them and flag unnamed entries, never crash.
+        screen_cols = ["phi_wt", "xc"]
+        screen_rows = [[0.0, 29.0], [0.5, 31.0], [1.0, 33.5], [2.0, 36.0], [5.0, 40.0]]
+        sign_list = mechanism_screen({
+            "columns": screen_cols, "rows": screen_rows,
+            "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
+                            "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
+                                       "coefficient_signs": ["phi_wt>0"]}]}],
+        })
+        sign_violation = mechanism_screen({
+            "columns": screen_cols, "rows": screen_rows,
+            "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
+                            "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
+                                       "coefficient_signs": {"a": "<0"}}]}],
+        })
+        bare_list = mechanism_screen({
+            "columns": screen_cols, "rows": screen_rows,
+            "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
+                            "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
+                                       "coefficient_signs": [">0"]}]}],
+        })
+        checks["screen_coefficient_signs_tolerant"] = (
+            sign_list["hypotheses"][0]["terms"][0]["signViolations"] == []
+            and sign_violation["hypotheses"][0]["terms"][0]["signViolations"] != []
+            and sign_violation["survivors"] == []
+            and any("lacks a coefficient name" in w for w in bare_list["hypotheses"][0]["warnings"])
+        )
+
     # 2) FTIR: synth peaks incl. O-H band; expect hbondIndex > carbonylIndex=0.
     w = np.linspace(800.0, 3800.0, 900)
     spec = (
@@ -1005,6 +1069,27 @@ def main() -> int:
     checks["dma_recovers_tan_delta_tg_and_plateau"] = (
         dma["tanDeltaPeakC"] is not None and abs(dma["tanDeltaPeakC"] - 115.0) < 8.0
         and dma["rubberyPlateauMPa"] is not None and 30.0 < dma["rubberyPlateauMPa"] < 60.0
+    )
+
+    # 30b) tanδ flow-point artifact: E′ collapses above ~150 °C so tanδ = E″/E′
+    # diverges into a numeric peak that is not a transition (PLA: 7.4 @ 114 °C
+    # while Tm = 178 °C). The peak window must select the real Tg and still
+    # report the global artifact peak alongside for audit.
+    dma_art_t = np.linspace(20.0, 180.0, 400)
+    dma_art_e1 = 2500.0 / (1.0 + np.exp((dma_art_t - 140.0) / 3.0)) + 2.0  # collapse at ~140 °C
+    dma_art_tan = (
+        0.3 * np.exp(-((dma_art_t - 65.0) ** 2) / (2.0 * 12.0 ** 2))
+        + 0.001
+        + 0.05 * np.exp((dma_art_t - 140.0) / 8.0)  # divergence tail above the flow point
+    )
+    dma_art = dma_analyze(dma_art_t, dma_art_e1, tan_delta=dma_art_tan)
+    dma_win = dma_analyze(
+        dma_art_t, dma_art_e1, tan_delta=dma_art_tan, tan_delta_peak_range_c=(20.0, 110.0))
+    checks["dma_peak_window_excludes_flow_artifact"] = (
+        dma_art["tanDeltaPeakC"] is not None and dma_art["tanDeltaPeakC"] > 140.0
+        and dma_win["tanDeltaPeakC"] is not None and abs(dma_win["tanDeltaPeakC"] - 65.0) < 6.0
+        and dma_win["tanDeltaGlobalPeakC"] is not None and dma_win["tanDeltaGlobalPeakC"] > 140.0
+        and dma_win["tanDeltaPeakRangeC"] == [20.0, 110.0]
     )
 
     # 31) Arrhenius: recover a known 80 kJ/mol activation energy.

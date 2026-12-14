@@ -233,8 +233,9 @@ def _header_and_rows(text: str, delimiter: str) -> tuple[list[str], list[list[fl
         stripped = line.strip().lstrip("\ufeff")
         if not stripped or stripped == "$":
             continue
-        if stripped.startswith("##"):
-            stripped = stripped[2:]
+        unquoted = stripped.strip('"')
+        if unquoted.startswith("##"):
+            stripped = unquoted[2:]
             header = [cell.strip().strip('"') for cell in stripped.split(delimiter)]
             continue
         cells = stripped.split(delimiter)
@@ -294,14 +295,24 @@ def _modulus_scale(header: list[str], column: int) -> tuple[float, str | None]:
 def detect_format(path: Path, text: str) -> str:
     """Best-effort vendor/format identification from the first lines."""
     head = "\n".join(text.splitlines()[:12]).lower()
+    # Zenodo/Mendeley re-exports quote every cell, so the structural `##`
+    # marker may carry a leading quote; compare on the unquoted view.
+    plain = head.replace('"', "")
+    has_hash_header = plain.lstrip().startswith("##")
+    has_mass = "mass" in plain or "weight" in plain
     # DMA before DSC: Proteus DMA exports share the `##` header shape with DSC.
     dma_columns = (
         ("e'" in head or "e′" in head or "storage modulus" in head)
         and ("tan" in head or "e''" in head or "e″" in head or "loss modulus" in head)
     )
     if dma_columns and ("temp" in head or "temperature" in head):
-        return "netzsch_dma" if head.lstrip().startswith("##") else "ta_dma"
-    if head.lstrip().startswith("##") and "temp" in head:
+        return "netzsch_dma" if has_hash_header else "ta_dma"
+    # TGA before DSC: `##`-style Netzsch TGA exports (Temp.; Time; Mass%; DTG)
+    # share the `##Temp.` header shape with DSC and were misrouted to DSC,
+    # which then picked the Time column as heat flow.
+    if has_hash_header and ("temp" in plain or "temperature" in plain) and has_mass:
+        return "tga_csv"
+    if has_hash_header and ("temp" in plain or "temperature" in plain):
         return "netzsch_dsc"
     if "testxpert" in head or "wyd" in head or "siła" in head or "sila" in head or "kraft" in head:
         return "zwick_tensile"

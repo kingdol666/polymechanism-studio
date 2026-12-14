@@ -18,6 +18,7 @@ def dma_analyze(
     loss_modulus_mpa: np.ndarray | None = None,
     tan_delta: np.ndarray | None = None,
     plateau_range_c: tuple[float, float] | None = None,
+    tan_delta_peak_range_c: tuple[float, float] | None = None,
     density_kg_m3: float | None = None,
 ) -> dict[str, object]:
     """Analyse one DMA temperature sweep.
@@ -28,6 +29,11 @@ def dma_analyze(
     @param tan_delta - optional tanδ; when omitted it is derived from E″/E′.
     @param plateau_range_c - explicit rubbery-plateau window; default is
         [Tg+20, min(Tg+60, scan end)].
+    @param tan_delta_peak_range_c - optional window for the tanδ peak search.
+        Above the flow point E′ collapses and tanδ = E″/E′ diverges, producing
+        a numeric artifact peak that is not a transition (PLA: 7.4 at 114 °C
+        while Tm = 178 °C). Windowing the search to the solid-state range keeps
+        Tg physical; the global peak is still reported alongside for audit.
     @param density_kg_m3 - optional density for the molar mass between
         crosslinks (Mc); crosslink density itself does not need it.
     @returns Tg, plateau modulus, crosslink density and QC.
@@ -59,10 +65,28 @@ def dma_analyze(
     tan_peak_c = None
     tan_peak = None
     tg = None
+    global_peak_c = None
+    global_peak = None
+    peak_window = None
     if tan is not None and np.any(np.isfinite(tan)):
-        index = int(np.nanargmax(tan))
-        tan_peak_c = float(x[index])
-        tan_peak = float(tan[index])
+        finite = np.isfinite(tan)
+        global_index = int(np.nanargmax(tan))
+        global_peak_c = float(x[global_index])
+        global_peak = float(tan[global_index])
+        search = np.ones_like(tan, dtype=bool)
+        if tan_delta_peak_range_c is not None:
+            low_peak, high_peak = float(tan_delta_peak_range_c[0]), float(tan_delta_peak_range_c[1])
+            if not np.isfinite(low_peak) or not np.isfinite(high_peak) or low_peak >= high_peak:
+                raise ValueError("tanDeltaPeakRangeC needs a finite [low, high] pair with low < high")
+            candidate = (x >= low_peak) & (x <= high_peak) & finite
+            if int(candidate.sum()) < 3:
+                raise ValueError(
+                    f"tanDeltaPeakRangeC [{low_peak}, {high_peak}] holds fewer than 3 finite points")
+            search = candidate
+            peak_window = [low_peak, high_peak]
+        peak_index = int(np.nanargmax(np.where(search, tan, -np.inf)))
+        tan_peak_c = float(x[peak_index])
+        tan_peak = float(tan[peak_index])
         tg = tan_peak_c
     elif e2 is not None and np.any(np.isfinite(e2)):
         index = int(np.nanargmax(e2))
@@ -101,6 +125,9 @@ def dma_analyze(
         "glassTransitionC": None if tg is None else round(tg, 3),
         "tanDeltaPeakC": None if tan_peak_c is None else round(tan_peak_c, 3),
         "tanDeltaPeak": None if tan_peak is None else round(tan_peak, 5),
+        "tanDeltaGlobalPeakC": None if global_peak_c is None else round(global_peak_c, 3),
+        "tanDeltaGlobalPeak": None if global_peak is None else round(global_peak, 5),
+        "tanDeltaPeakRangeC": peak_window,
         "storageModulus25CMPa": None if e25 is None else round(e25, 5),
         "rubberyPlateauMPa": None if plateau is None else round(plateau, 5),
         "plateauRangeC": [round(low, 3), round(high, 3)],

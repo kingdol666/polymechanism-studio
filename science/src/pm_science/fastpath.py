@@ -74,10 +74,11 @@ _ARG_MAP: dict[str, dict[str, str]] = {
     "tga": {"massUnit": "mass_unit", "heatingRateCPerMin": "heating_rate_c_per_min",
             "onsetFraction": "onset_fraction", "atmosphere": "atmosphere",
             "timeColumn": "time_column", "timeUnit": "time_unit"},
-    "dma": {"plateauRangeC": "plateau_range_c", "densityKgM3": "density_kg_m3",
+    "dma": {"plateauRangeC": "plateau_range_c", "tanDeltaPeakRangeC": "tan_delta_peak_range_c",
+            "densityKgM3": "density_kg_m3",
             "lossColumn": "loss_column", "tanDeltaColumn": "tan_delta_column"},
 }
-_TUPLE_ARGS = {"tg_range_c", "elastic_window", "peak_centers_guess", "plateau_range_c"}
+_TUPLE_ARGS = {"tg_range_c", "elastic_window", "peak_centers_guess", "plateau_range_c", "tan_delta_peak_range_c"}
 
 
 def _normalize_args(kind: str, raw: dict[str, object]) -> dict[str, object]:

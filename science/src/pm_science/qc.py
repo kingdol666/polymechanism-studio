@@ -166,12 +166,14 @@ def qc_series(
         "xMin": float(xv.min()) if xv.size else None,
         "xMax": float(xv.max()) if xv.size else None,
     }
-    low, high = rule["range"]  # type: ignore[misc]
-    if low is not None and xv.size:
-        inside = float(np.mean((xv >= low) & (xv <= high)))
-        add("range", _PASS if inside > 0.99 else (_WARN if inside > 0.9 else _FAIL),
-            round(inside, 3), f"[{low}, {high}]",
-            f"{axis} 落在 {kind} 合理范围 [{low}, {high}] 内的比例 {inside:.0%}")
+    rule_range = rule.get("range")
+    if rule_range is not None:
+        low, high = rule_range
+        if low is not None and xv.size:
+            inside = float(np.mean((xv >= low) & (xv <= high)))
+            add("range", _PASS if inside > 0.99 else (_WARN if inside > 0.9 else _FAIL),
+                round(inside, 3), f"[{low}, {high}]",
+                f"{axis} 落在 {kind} 合理范围 [{low}, {high}] 内的比例 {inside:.0%}")
 
     if yv is not None and yv.size >= 4:
         span = float(np.ptp(yv))

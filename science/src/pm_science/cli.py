@@ -476,12 +476,14 @@ def _dma(args: dict[str, object]) -> dict[str, object]:
     loss = args.get("loss")
     tan = args.get("tanDelta")
     plateau = args.get("plateauRangeC")
+    tan_peak = args.get("tanDeltaPeakRangeC")
     return dma_analyze(
         _array(args["temperature"]),
         _array(args["storage"]),
         loss_modulus_mpa=None if loss is None else _array(loss),
         tan_delta=None if tan is None else _array(tan),
         plateau_range_c=None if plateau is None else (float(plateau[0]), float(plateau[1])),
+        tan_delta_peak_range_c=None if tan_peak is None else (float(tan_peak[0]), float(tan_peak[1])),
         density_kg_m3=None if args.get("densityKgM3") is None else float(args["densityKgM3"]),
     )
 
