@@ -574,6 +574,17 @@ try {
   if (projectsPayload?.ok !== true || !Array.isArray(projectsPayload?.data?.projects)) {
     throw new Error(`pm-research /pm/projects returned an unexpected payload: ${JSON.stringify(projectsPayload)}`)
   }
+  // Newest-first: the workbench defaults to the first project, so the list
+  // must be ordered by createdAt desc (store scan order is filesystem order).
+  const listedProjects = projectsPayload.data.projects
+  if (listedProjects.some(project => typeof project.createdAt !== 'string')) {
+    throw new Error(`pm-research /pm/projects rows lost createdAt: ${JSON.stringify(listedProjects.slice(0, 2))}`)
+  }
+  const sortedCopy = [...listedProjects].sort((left, right) =>
+    String(right.createdAt).localeCompare(String(left.createdAt)))
+  if (JSON.stringify(sortedCopy.map(project => project.id)) !== JSON.stringify(listedProjects.map(project => project.id))) {
+    throw new Error(`pm-research /pm/projects is not newest-first: ${JSON.stringify(listedProjects.map(project => project.id))}`)
+  }
 
   // --- Agent & Skill panel state surface: bounded, structured, never hangs ---
   const agentSkillStarted = Date.now()

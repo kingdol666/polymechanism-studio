@@ -174,4 +174,63 @@ describe('Stable research desk', () => {
     expect(container.textContent).toContain('No projects yet')
     expect(fetchMock.mock.calls.map(([path]) => path)).toEqual(['/pm/projects', '/pm/projects'])
   })
+
+  it('shows evidence polarity/strength distribution and the mechanism graph', async () => {
+    const graph = {
+      ...SNAPSHOT,
+      mechanism: {
+        nodes: [
+          { id: 'n1', name: '拉伸比', type: 'condition' },
+          { id: 'n2', name: '取向', type: 'structure' },
+          { id: 'n3', name: '双折射', type: 'property' },
+        ],
+        edges: [
+          { id: 'e1', from: 'n1', to: 'n2', relation: 'increases', applicability: 'established', evidenceIds: ['ev-01'] },
+          { id: 'e2', from: 'n2', to: 'n3', relation: 'decreases', applicability: 'candidate', evidenceIds: [] },
+        ],
+      },
+    }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/pm/projects') return response({ projects: [PROJECT] })
+      if (path === '/pm/projects/p%2F1/state') return response(graph)
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    await act(async () => root.render(createElement(PmResearchDesk, { locale: 'en', applyPrompt: vi.fn() })))
+
+    await click('Data & evidence', container.querySelector('nav')!)
+    expect(container.querySelector('.dshDesktopPmWbStats')).not.toBeNull()
+    expect(container.querySelector('.dshDesktopPmWbStatsBar')).not.toBeNull()
+
+    await click('Mechanisms', container.querySelector('nav')!)
+    const svg = container.querySelector('svg.dshDesktopPmWbGraph')
+    expect(svg).not.toBeNull()
+    expect(svg?.querySelectorAll('path').length).toBe(2)
+    expect(svg?.querySelectorAll('g').length).toBe(3)
+  })
+
+  it('collapses knowledge cards to a summary row until expanded', async () => {
+    const cards = {
+      ...SNAPSHOT,
+      knowledge: [{
+        id: 'KC-1', title: 'DMA 伪峰陷阱', body: '长文本内容'.repeat(40), status: 'pending', kind: 'pitfall',
+        projectId: 'PR-1', links: { evidenceIds: ['ev-01'] },
+      }],
+    }
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => {
+      if (path === '/pm/projects') return response({ projects: [PROJECT] })
+      if (path === '/pm/projects/p%2F1/state') return response(cards)
+      throw new Error(`Unexpected request: ${path}`)
+    }))
+    await act(async () => root.render(createElement(PmResearchDesk, { locale: 'en', applyPrompt: vi.fn() })))
+
+    await click('Knowledge', container.querySelector('nav')!)
+    const toggle = container.querySelector<HTMLButtonElement>('.dshDesktopPmWbCardToggle')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(container.textContent).not.toContain('Recorded observation fields')
+    const bodyBefore = container.querySelector('.dshDesktopPmWbCardBody')
+    expect(bodyBefore).toBeNull()
+    await act(async () => { toggle.click() })
+    expect(container.querySelector('.dshDesktopPmWbCardBody')).not.toBeNull()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  })
 })

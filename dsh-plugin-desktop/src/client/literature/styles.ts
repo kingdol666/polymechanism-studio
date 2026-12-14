@@ -10,13 +10,16 @@ body[data-pm-studio] .pm-lit-page {
   gap: 18px;
   height: 100%;
   min-height: 0;
-  padding: 24px clamp(16px, 3vw, 36px) 28px;
+  padding: 26px clamp(16px, 3vw, 40px) 32px;
   overflow: auto;
   color: var(--pm-text-1);
-  background: var(--pm-surface);
+  background:
+    radial-gradient(90% 420px at 100% 0%, var(--pm-brand-glow), transparent 70%),
+    var(--pm-surface);
   font-family: var(--pm-font);
   font-size: 13px;
   line-height: 1.55;
+  scrollbar-gutter: stable;
 }
 body[data-pm-studio] .pm-lit-page * { box-sizing: border-box; }
 body[data-pm-studio] .pm-lit-page button,
@@ -48,10 +51,11 @@ body[data-pm-studio] .pm-lit-section-kicker {
 body[data-pm-studio] .pm-lit-eyebrow svg { flex: none; color: var(--pm-brand); }
 body[data-pm-studio] .pm-lit-title {
   margin: 0;
-  font-size: clamp(24px, 2.2vw, 30px);
-  font-weight: 650;
+  font-size: clamp(26px, 2.4vw, 34px);
+  font-weight: 680;
   letter-spacing: -.035em;
-  line-height: 1.2;
+  line-height: 1.15;
+  text-wrap: balance;
 }
 body[data-pm-studio] .pm-lit-subtitle {
   max-width: 720px;
@@ -82,11 +86,14 @@ body[data-pm-studio] .pm-lit-scope {
   display: grid;
   grid-template-columns: minmax(190px, .72fr) minmax(320px, 1.28fr);
   gap: 12px 24px;
-  padding: 14px 16px;
-  border: 1px solid var(--pm-border);
+  padding: 16px 18px;
+  border: 1px solid var(--pm-border-strong);
   border-left: 3px solid var(--pm-brand);
-  border-radius: 8px;
-  background: var(--pm-surface-subtle);
+  border-radius: 10px;
+  background:
+    radial-gradient(90% 200% at 0% 0%, color-mix(in srgb, var(--pm-brand) 8%, transparent), transparent 60%),
+    var(--pm-surface);
+  box-shadow: 0 1px 2px rgba(18, 21, 28, .04);
 }
 body[data-pm-studio] .pm-lit-scope-heading {
   display: flex;
@@ -184,14 +191,15 @@ body[data-pm-studio] .pm-lit-inventory {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 14px;
-  padding: 10px 14px;
-  border-block: 1px solid var(--pm-border);
+  gap: 16px;
 }
 body[data-pm-studio] .pm-lit-inventory h2 {
   color: var(--pm-text-2);
+  font-family: var(--pm-mono);
   font-size: 11px;
   font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
 }
 body[data-pm-studio] .pm-lit-inventory dl {
   display: grid;
@@ -205,10 +213,22 @@ body[data-pm-studio] .pm-lit-inventory dl > div {
   align-items: baseline;
   gap: 3px 8px;
   min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--pm-border);
+  border-radius: 10px;
+  background: var(--pm-surface);
+  box-shadow: 0 1px 2px rgba(18, 21, 28, .04);
+  transition: border-color 140ms ease, transform 140ms ease;
 }
-body[data-pm-studio] .pm-lit-inventory dt { overflow: hidden; color: var(--pm-text-2); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-body[data-pm-studio] .pm-lit-inventory dd { margin: 0; color: var(--pm-text-1); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-body[data-pm-studio] .pm-lit-inventory dl > div > span { grid-column: 1 / -1; color: var(--pm-text-2); font-size: 11px; }
+body[data-pm-studio] .pm-lit-inventory dl > div:hover {
+  border-color: var(--pm-border-strong);
+  transform: translateY(-1px);
+}
+body[data-pm-studio] .pm-lit-inventory dt { overflow: hidden; color: var(--pm-text-2); font-size: 11px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+body[data-pm-studio] .pm-lit-inventory dd { margin: 0; color: var(--pm-text-1); font-size: 20px; font-weight: 660; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+body[data-pm-studio] .pm-lit-inventory dl > div > span { grid-column: 1 / -1; color: var(--pm-text-3); font-size: 11px; }
+body[data-pm-studio] .pm-lit-inventory dl > div:last-child { border-top: 3px solid var(--pm-teal); }
+body[data-pm-studio] .pm-lit-inventory dl > div:first-child { border-top: 3px solid var(--pm-brand); }
 body[data-pm-studio] .pm-lit-collection {
   display: flex;
   flex: 1 0 auto;
@@ -369,7 +389,8 @@ body[data-pm-studio] .pm-lit-table td {
   color: var(--pm-text-1);
   vertical-align: middle;
 }
-body[data-pm-studio] .pm-lit-table tbody tr:hover { background: var(--pm-surface-hover); }
+body[data-pm-studio] .pm-lit-table tbody tr { transition: background-color 120ms ease; }
+body[data-pm-studio] .pm-lit-table tbody tr:hover { background: var(--pm-surface-hover); box-shadow: inset 3px 0 0 var(--pm-brand); }
 body[data-pm-studio] .pm-lit-table tbody tr:last-child td { border-bottom: 0; }
 body[data-pm-studio] .pm-lit-doc-title { overflow-wrap: anywhere; font-size: 13px; font-weight: 550; }
 body[data-pm-studio] .pm-lit-muted {
@@ -402,15 +423,30 @@ body[data-pm-studio] .pm-lit-empty-state {
   display: grid;
   justify-items: center;
   gap: 8px;
-  padding: 26px 20px;
+  padding: 30px 20px;
   color: var(--pm-text-1);
   text-align: center;
+  border: 1px dashed var(--pm-border-strong);
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--pm-border) 70%, transparent) 1px, transparent 0) 0 0 / 20px 20px,
+    color-mix(in srgb, var(--pm-surface-subtle) 60%, transparent);
 }
 body[data-pm-studio] .pm-lit-empty-state h2,
-body[data-pm-studio] .pm-lit-empty-state h3 { margin: 0; font-size: 14px; font-weight: 600; }
-body[data-pm-studio] .pm-lit-empty-state p { max-width: 560px; margin: 0; color: var(--pm-text-2); font-size: 12px; }
-body[data-pm-studio] .pm-lit-state-icon { width: 36px; height: 36px; margin-bottom: 2px; }
-body[data-pm-studio] .pm-lit-collection-empty { min-height: 140px; }
+body[data-pm-studio] .pm-lit-empty-state h3 { margin: 0; font-size: 15px; font-weight: 640; letter-spacing: -.01em; }
+body[data-pm-studio] .pm-lit-empty-state p { max-width: 560px; margin: 0; color: var(--pm-text-2); font-size: 12.5px; }
+body[data-pm-studio] .pm-lit-state-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 2px;
+  border: 1px solid color-mix(in srgb, var(--pm-brand) 26%, var(--pm-border));
+  border-radius: 12px;
+  background: var(--pm-brand-soft);
+  color: var(--pm-brand);
+}
+body[data-pm-studio] .pm-lit-collection-empty { min-height: 160px; }
 body[data-pm-studio] .pm-lit-text-button {
   min-height: 32px;
   padding: 4px 9px;

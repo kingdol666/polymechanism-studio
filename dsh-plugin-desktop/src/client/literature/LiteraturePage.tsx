@@ -707,6 +707,7 @@ export function LiteraturePage({ workspaces, openPdf, locale }: LiteraturePagePr
                 <span className="pm-lit-state-icon" aria-hidden="true"><FileText size={20} /></span>
                 <h3>{copy.empty}</h3>
                 <p>{copy.emptyDetail}</p>
+                <button type="button" className="pm-lit-text-button" onClick={scanOrphans}>{copy.orphanScan}</button>
               </div>
             )}
             {!isLoading && data !== null && rows.length > 0 && docs.length === 0 && (

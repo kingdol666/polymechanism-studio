@@ -1,8 +1,11 @@
 /** Stable project overview and evidence inspector, exposed as a main panel and dock dialog. */
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, ArrowRight, BookOpen, ExternalLink, FlaskConical, FolderOpen, LayoutDashboard, Network, RefreshCw, ShieldAlert, ShieldCheck, Wrench, X } from 'lucide-react'
+import {
+  ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, ExternalLink, FlaskConical, FolderOpen,
+  LayoutDashboard, Network, RefreshCw, ShieldAlert, ShieldCheck, Wrench, X,
+} from 'lucide-react'
 import type { PmLocaleFace } from './copy.ts'
 import { pmWorkbenchCopy, type PmWorkbenchCopy } from './workbench-copy.ts'
 
@@ -11,6 +14,7 @@ interface PmProjectSummary {
   readonly title: string
   readonly status: string
   readonly domain: string
+  readonly createdAt?: string
 }
 
 interface PmEvidenceRow {
@@ -60,7 +64,7 @@ interface PmCardRow {
 
 // A display projection of GET /pm/projects/:id/state, not a write model.
 interface PmProjectState {
-  readonly project: PmProjectSummary & { readonly question?: string; readonly createdAt?: string }
+  readonly project: PmProjectSummary & { readonly question?: string }
   readonly evidence: readonly PmEvidenceRow[]
   readonly hypotheses: readonly PmHypothesisRow[]
   readonly mechanism: { readonly nodes: readonly PmNode[]; readonly edges: readonly PmEdge[] }
@@ -92,6 +96,18 @@ const TOOL_GROUPS = Object.freeze([
   'pm_mechanism_query / propose_edge / import_seed · pm_hypothesis_propose / transition · pm_gate_check',
   'pm_knowledge_propose / review',
 ] as const)
+
+/** Remember the last project the user picked across workbench opens. */
+const LAST_PROJECT_KEY = 'pm.workbench.project'
+
+function readLastProject(): string {
+  try { return globalThis.localStorage?.getItem(LAST_PROJECT_KEY) ?? '' } catch { return '' }
+}
+
+function writeLastProject(id: string): void {
+  try { if (id !== '') globalThis.localStorage?.setItem(LAST_PROJECT_KEY, id) } catch { /* storage may be unavailable */ }
+}
+
 const skipSubscribe = () => () => {}
 
 function useCopy(locale: Locale | undefined): PmWorkbenchCopy {
@@ -194,7 +210,12 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
       if (!current) return
       setList({ request, result })
       if ('data' in result) {
-        setPreferredProject(preferred => result.data.projects.some(item => item.id === preferred) ? preferred : (result.data.projects[0]?.id ?? ''))
+        const last = readLastProject()
+        const hasLast = result.data.projects.some(item => item.id === last)
+        setPreferredProject(preferred => {
+          if (result.data.projects.some(item => item.id === preferred)) return preferred
+          return hasLast ? last : (result.data.projects[0]?.id ?? '')
+        })
       }
     })
     return () => { current = false }
@@ -251,6 +272,7 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
         <div className="dshDesktopPmWbControls">
           <select aria-label={copy.projectSelect} value={projectId ?? ''} disabled={projects.length === 0} onChange={event => {
             setPreferredProject(event.target.value)
+            writeLastProject(event.target.value)
             setProject(undefined)
             setEvidenceId(undefined)
           }}>
@@ -309,62 +331,8 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
         ) : null}
 
         {state !== undefined && counts !== undefined && unresolved !== undefined && tab === 'overview' ? (
-          <div className="dshDesktopPmWbOverview">
-            <header className="dshDesktopPmWbHero">
-              <p className="dshDesktopPmWbEyebrow"><FolderOpen size={16} aria-hidden="true" />{copy.project}<span aria-hidden="true">/</span><code>{state.project.id}</code></p>
-              <h1>{state.project.title}</h1>
-              <p>{state.project.question?.trim() || copy.noQuestion}</p>
-              <dl className="dshDesktopPmWbMeta">
-                <div><dt>{copy.status}</dt><dd>{localize(copy.projectStatuses, state.project.status)}</dd></div>
-                <div><dt>{copy.domain}</dt><dd>{state.project.domain}</dd></div>
-                {state.project.createdAt ? <div><dt>{copy.created}</dt><dd><RecordedTime value={state.project.createdAt} /></dd></div> : null}
-              </dl>
-            </header>
-            <div className="dshDesktopPmWbColumns">
-              <section className="dshDesktopPmWbPanel">
-                <header className="dshDesktopPmWbPanelHead"><h3>{copy.workflow}</h3><p>{copy.workflowHint}</p></header>
-                <ol className="dshDesktopPmWbWorkflow">
-                  {WORKFLOW.map((id, index) => {
-                    const Icon = TABS[id]
-                    const labels = { evidence: copy.evidenceCount, hypotheses: copy.hypothesisCount, mechanism: copy.mechanismCount }
-                    return (
-                      <li key={id}>
-                        <span className="dshDesktopPmWbStep" aria-hidden="true">{(index + 1).toString().padStart(2, '0')}</span>
-                        <button type="button" onClick={() => { navigate(id) }}>
-                          <Icon size={16} aria-hidden="true" />
-                          <span><strong>{copy.tabs[id]}</strong><small>{counts[id]} {labels[id]}</small></span>
-                          <ArrowRight size={15} aria-hidden="true" />
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ol>
-              </section>
-              <aside className="dshDesktopPmWbPanel">
-                <header className="dshDesktopPmWbPanelHead"><h3>{copy.inspector}</h3></header>
-                <div className="dshDesktopPmWbPanelBody">
-                  <div className="dshDesktopPmWbInspection"><LedgerStatus ledger={state.ledger} copy={copy} /><p>{copy.gateNote}</p></div>
-                  <dl className="dshDesktopPmWbRecords">
-                    <div><dt>{copy.projectId}</dt><dd><code>{state.project.id}</code></dd></div>
-                    <div><dt>{copy.ledgerRows}</dt><dd>{state.ledger.chainLength}</dd></div>
-                    <div><dt>{copy.openHypotheses}</dt><dd>{unresolved}</dd></div>
-                    {!state.ledger.verified ? <div><dt>{copy.brokenAt}</dt><dd>{state.ledger.brokenAt ?? copy.unknownRecord}</dd></div> : null}
-                  </dl>
-                  {stage !== undefined ? (
-                    <div className="dshDesktopPmWbNext">
-                      <h4>{copy.next}</h4><p>{copy.draftHint}</p>
-                      <div className="dshDesktopPmWbActions">
-                        <button type="button" onClick={() => { stage(copy.gapPrompt) }}><ShieldCheck size={15} aria-hidden="true" />{copy.checkGaps}</button>
-                        <button type="button" onClick={() => { stage(copy.literaturePrompt) }}><BookOpen size={15} aria-hidden="true" />{copy.literature}</button>
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              </aside>
-            </div>
-          </div>
+          <OverviewPane state={state} counts={counts} unresolved={unresolved} copy={copy} stage={stage} navigate={navigate} />
         ) : null}
-
         {state !== undefined && tab === 'evidence' ? (
           <EvidencePane copy={copy} rows={state.evidence} evidenceId={evidenceId} onSelect={setEvidenceId} />
         ) : null}
@@ -389,65 +357,10 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
           </div>
         ) : null}
         {state !== undefined && tab === 'mechanism' ? (
-          <div className="dshDesktopPmWbColumns">
-            <section className="dshDesktopPmWbPanel">
-              <header className="dshDesktopPmWbPanelHead"><h3>{copy.nodeCount} · {state.mechanism.nodes.length}</h3></header>
-              <div className="dshDesktopPmWbList">
-                {state.mechanism.nodes.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noNodes}</p> : null}
-                {state.mechanism.nodes.map(node => <article key={node.id}><strong>{node.name}</strong><p className="dshDesktopPmWbMuted">{[node.type, node.symbol, node.unit].filter(Boolean).join(' · ')}</p></article>)}
-              </div>
-            </section>
-            <section className="dshDesktopPmWbPanel">
-              <header className="dshDesktopPmWbPanelHead"><h3>{copy.mechanismCount} · {state.mechanism.edges.length}</h3></header>
-              <div className="dshDesktopPmWbList">
-                {state.mechanism.edges.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noEdges}</p> : null}
-                {state.mechanism.edges.map(edge => {
-                  const nameOf = (id: string) => state.mechanism.nodes.find(node => node.id === id)?.name ?? id
-                  return (
-                    <article key={edge.id}>
-                      <header><span className="dshDesktopPmWbBadge" data-tone={edge.applicability}>{localize(copy.edgeStatuses, edge.applicability)}</span><span>{edge.relation}</span></header>
-                      <p>{nameOf(edge.from)} → {nameOf(edge.to)}</p>
-                      {edge.equation !== undefined ? <code>{edge.equation}</code> : null}
-                      <EvidenceLinks state={state} ids={edge.evidenceIds} copy={copy} onSelect={inspectEvidence} />
-                    </article>
-                  )
-                })}
-              </div>
-            </section>
-          </div>
+          <MechanismPane state={state} copy={copy} onSelect={inspectEvidence} />
         ) : null}
         {state !== undefined && tab === 'knowledge' ? (
-          <div className="dshDesktopPmWbList">
-            <header className="dshDesktopPmWbPanelHead"><h3>{copy.sharedKnowledge}</h3><p>{copy.sharedKnowledgeHint}</p></header>
-            {state.knowledge.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noCards}</p> : null}
-            {state.knowledge.map(card => (
-              <article key={card.id}>
-                <header><code>{card.id}</code><span className="dshDesktopPmWbBadge" data-tone={card.status}>{localize(copy.cardStatuses, card.status)}</span><span>{card.kind}</span></header>
-                <h3>{card.title}</h3><p>{card.body}</p>
-                <dl className="dshDesktopPmWbToolList">
-                  <div>
-                    <dt>{copy.cardSourceProject}</dt>
-                    <dd><code>{card.projectId ?? '—'}</code></dd>
-                  </div>
-                  <div>
-                    <dt>{copy.cardEvidenceCount}</dt>
-                    <dd>{card.links?.evidenceIds?.length ?? 0}</dd>
-                  </div>
-                  <div>
-                    <dt>{copy.cardKbState}</dt>
-                    <dd>
-                      {card.kbPath === undefined
-                        ? copy.cardKbPending
-                        : card.promotedError === undefined
-                          ? <>{copy.cardKbArchived} <code>{card.kbPath}</code></>
-                          : <span title={card.promotedError}>{copy.cardKbDegraded}</span>}
-                    </dd>
-                  </div>
-                </dl>
-                <EvidenceLinks state={state} ids={card.links?.evidenceIds} copy={copy} onSelect={inspectEvidence} />
-              </article>
-            ))}
-          </div>
+          <KnowledgePane state={state} copy={copy} onSelect={inspectEvidence} />
         ) : null}
         {tab === 'tools' ? (
           <section className="dshDesktopPmWbPanel">
@@ -462,12 +375,93 @@ function ResearchDesk({ active, activation = 0, applyPrompt, locale, initialTab 
   )
 }
 
+function OverviewPane({ state, counts, unresolved, copy, stage, navigate }: {
+  readonly state: PmProjectState
+  readonly counts: { readonly evidence: number; readonly hypotheses: number; readonly mechanism: number }
+  readonly unresolved: number
+  readonly copy: PmWorkbenchCopy
+  readonly stage: ((text: string) => void) | undefined
+  readonly navigate: (id: TabId) => void
+}) {
+  const labels = { evidence: copy.evidenceCount, hypotheses: copy.hypothesisCount, mechanism: copy.mechanismCount }
+  return (
+    <div className="dshDesktopPmWbOverview">
+      <header className="dshDesktopPmWbHero">
+        <p className="dshDesktopPmWbEyebrow"><FolderOpen size={16} aria-hidden="true" />{copy.project}<span aria-hidden="true">/</span><code>{state.project.id}</code></p>
+        <h1>{state.project.title}</h1>
+        <p>{state.project.question?.trim() || copy.noQuestion}</p>
+        <dl className="dshDesktopPmWbMeta">
+          <div><dt>{copy.status}</dt><dd>{localize(copy.projectStatuses, state.project.status)}</dd></div>
+          <div><dt>{copy.domain}</dt><dd>{state.project.domain}</dd></div>
+          <div><dt>{copy.created}</dt><dd><RecordedTime value={state.project.createdAt} /></dd></div>
+        </dl>
+        <div className="dshDesktopPmWbKpis">
+          <button type="button" className="dshDesktopPmWbKpi" data-tone="evidence" onClick={() => { navigate('evidence') }}>
+            <span>{copy.tabs.evidence}</span><b>{counts.evidence}</b><small>{copy.evidenceCount}</small>
+          </button>
+          <button type="button" className="dshDesktopPmWbKpi" data-tone="hypotheses" onClick={() => { navigate('hypotheses') }}>
+            <span>{copy.tabs.hypotheses}</span><b>{counts.hypotheses}</b><small>{unresolved > 0 ? `${unresolved} ${copy.openHypotheses}` : copy.hypothesisCount}</small>
+          </button>
+          <button type="button" className="dshDesktopPmWbKpi" data-tone="mechanism" onClick={() => { navigate('mechanism') }}>
+            <span>{copy.tabs.mechanism}</span><b>{counts.mechanism}</b><small>{copy.mechanismCount}</small>
+          </button>
+          <div className="dshDesktopPmWbKpi dshDesktopPmWbKpiStatic" data-tone="ledger">
+            <span>{copy.inspector}</span><b>{state.ledger.chainLength}</b><small>{copy.ledgerRows}</small>
+          </div>
+        </div>
+      </header>
+      <div className="dshDesktopPmWbColumns">
+        <section className="dshDesktopPmWbPanel">
+          <header className="dshDesktopPmWbPanelHead"><h3>{copy.workflow}</h3><p>{copy.workflowHint}</p></header>
+          <ol className="dshDesktopPmWbWorkflow">
+            {WORKFLOW.map((id, index) => {
+              const Icon = TABS[id]
+              return (
+                <li key={id}>
+                  <span className="dshDesktopPmWbStep" aria-hidden="true">{(index + 1).toString().padStart(2, '0')}</span>
+                  <button type="button" onClick={() => { navigate(id) }}>
+                    <Icon size={16} aria-hidden="true" />
+                    <span><strong>{copy.tabs[id]}</strong><small>{counts[id]} {labels[id]}</small></span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+        <aside className="dshDesktopPmWbPanel">
+          <header className="dshDesktopPmWbPanelHead"><h3>{copy.inspector}</h3></header>
+          <div className="dshDesktopPmWbPanelBody">
+            <div className="dshDesktopPmWbInspection"><LedgerStatus ledger={state.ledger} copy={copy} /><p>{copy.gateNote}</p></div>
+            <dl className="dshDesktopPmWbRecords">
+              <div><dt>{copy.projectId}</dt><dd><code>{state.project.id}</code></dd></div>
+              <div><dt>{copy.ledgerRows}</dt><dd>{state.ledger.chainLength}</dd></div>
+              <div><dt>{copy.openHypotheses}</dt><dd>{unresolved}</dd></div>
+              {!state.ledger.verified ? <div><dt>{copy.brokenAt}</dt><dd>{state.ledger.brokenAt ?? copy.unknownRecord}</dd></div> : null}
+            </dl>
+            {stage !== undefined ? (
+              <div className="dshDesktopPmWbNext">
+                <h4>{copy.next}</h4><p>{copy.draftHint}</p>
+                <div className="dshDesktopPmWbActions">
+                  <button type="button" onClick={() => { stage(copy.gapPrompt) }}><ShieldCheck size={15} aria-hidden="true" />{copy.checkGaps}</button>
+                  <button type="button" onClick={() => { stage(copy.literaturePrompt) }}><BookOpen size={15} aria-hidden="true" />{copy.literature}</button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
 function LedgerStatus({ ledger, copy }: { readonly ledger: PmProjectState['ledger']; readonly copy: PmWorkbenchCopy }) {
   const Icon = ledger.verified ? ShieldCheck : ShieldAlert
   return <span className="dshDesktopPmWbBadge" data-tone={ledger.verified ? 'supports' : 'refutes'}><Icon size={14} aria-hidden="true" />{ledger.verified ? copy.ledgerVerified : copy.ledgerBroken}</span>
 }
 
-function RecordedTime({ value }: { readonly value: string }) {
+function RecordedTime({ value }: { readonly value: string | undefined }) {
+  if (value === undefined || value === '') return <span>—</span>
   return <time dateTime={value}>{value}</time>
 }
 
@@ -489,6 +483,43 @@ function EvidenceLinks({ state, ids = [], copy, onSelect }: {
   )
 }
 
+/** Polarities/strength distribution over the current ledger. */
+function EvidenceStats({ rows, copy }: { readonly rows: readonly PmEvidenceRow[]; readonly copy: PmWorkbenchCopy }) {
+  const polarity = useMemo(() => {
+    const counts = { supports: 0, refutes: 0, neutral: 0 }
+    for (const row of rows) counts[row.polarity] += 1
+    return counts
+  }, [rows])
+  const strength = useMemo(() => {
+    const counts = { strong: 0, moderate: 0, weak: 0 }
+    for (const row of rows) counts[row.strength] += 1
+    return counts
+  }, [rows])
+  const total = Math.max(1, rows.length)
+  const pct = (value: number) => `${Math.round((value / total) * 100)}%`
+  return (
+    <div className="dshDesktopPmWbStats" aria-label={copy.evidenceCount}>
+      <div className="dshDesktopPmWbStatsBar" role="img" aria-label={rows.map(row => row.polarity).join(' ')}>
+        {rows.length === 0 ? <span className="dshDesktopPmWbStatsEmpty" /> : null}
+        {polarity.supports > 0 ? <span data-tone="supports" style={{ width: pct(polarity.supports) }} /> : null}
+        {polarity.neutral > 0 ? <span data-tone="neutral" style={{ width: pct(polarity.neutral) }} /> : null}
+        {polarity.refutes > 0 ? <span data-tone="refutes" style={{ width: pct(polarity.refutes) }} /> : null}
+      </div>
+      <span className="dshDesktopPmWbStatsLegend">
+        <span data-tone="supports"><i aria-hidden="true" />{copy.polarities.supports} {polarity.supports}</span>
+        <span data-tone="neutral"><i aria-hidden="true" />{copy.polarities.neutral} {polarity.neutral}</span>
+        <span data-tone="refutes"><i aria-hidden="true" />{copy.polarities.refutes} {polarity.refutes}</span>
+      </span>
+      <span className="dshDesktopPmWbStatsLegend dshDesktopPmWbStatsLegendStrength">
+        <span>{copy.strength}</span>
+        <span data-tone="strong">{copy.strengths.strong} {strength.strong}</span>
+        <span data-tone="moderate">{copy.strengths.moderate} {strength.moderate}</span>
+        <span data-tone="weak">{copy.strengths.weak} {strength.weak}</span>
+      </span>
+    </div>
+  )
+}
+
 function EvidencePane({ copy, rows, evidenceId, onSelect }: {
   readonly copy: PmWorkbenchCopy
   readonly rows: readonly PmEvidenceRow[]
@@ -502,48 +533,219 @@ function EvidencePane({ copy, rows, evidenceId, onSelect }: {
   const selected = rows.find(row => row.id === evidenceId) ?? rows[0]
   const doi = selected === undefined ? undefined : doiLink(selected.sourceRef)
   return (
-    <div className="dshDesktopPmWbColumns">
-      <section className="dshDesktopPmWbPanel" aria-labelledby={dataHeading}>
-        <header className="dshDesktopPmWbPanelHead"><h3 id={dataHeading}>{copy.dataHeading} · {rows.length}</h3><p>{copy.dataHint}</p></header>
-        {rows.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noEvidence}</p> : (
-          <table className="dshDesktopPmWbTable" aria-labelledby={dataHeading}>
-            <thead><tr><th scope="col">{copy.entryId}</th><th scope="col">{copy.claim}</th><th scope="col">{copy.polarity}</th></tr></thead>
-            <tbody>
-              {rows.map(row => (
-                <tr key={row.id} data-selected={row.id === selected?.id}>
-                  <th scope="row"><button type="button" aria-pressed={row.id === selected?.id} aria-controls={inspectorId} onClick={() => {
-                    onSelect(row.id)
-                    // Keep the inline inspector discoverable when the two columns stack.
-                    inspectorRef.current?.focus()
-                  }}><code>{row.id}</code></button></th>
-                  <td>{row.claimSupport}</td>
-                  <td><span className="dshDesktopPmWbBadge" data-tone={row.polarity}>{copy.polarities[row.polarity]}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
-      <aside ref={inspectorRef} tabIndex={-1} id={inspectorId} className="dshDesktopPmWbPanel" aria-labelledby={inspectorHeading}>
-        <header className="dshDesktopPmWbPanelHead"><h3 id={inspectorHeading}>{copy.evidenceDetail}</h3></header>
-        <div className="dshDesktopPmWbPanelBody">
-          {selected === undefined ? <p>{copy.selectEvidence}</p> : (
-            <>
-              <p className="dshDesktopPmWbEyebrow"><code>{selected.id}</code><span className="dshDesktopPmWbBadge" data-tone={selected.polarity}>{copy.polarities[selected.polarity]}</span></p>
-              <p className="dshDesktopPmWbClaim">{selected.claimSupport}</p>
-              <dl className="dshDesktopPmWbRecords">
-                <div><dt>{copy.strength}</dt><dd>{copy.strengths[selected.strength]}</dd></div>
-                <div><dt>{copy.source}</dt><dd>{localize(copy.sourceTypes, selected.sourceRef.type)} · <code>{selected.sourceRef.ref}</code></dd></div>
-                {selected.observationId !== undefined ? <div><dt>{copy.observation}</dt><dd><code>{selected.observationId}</code></dd></div> : null}
-                <div><dt>{copy.recordTime}</dt><dd><RecordedTime value={selected.recordedAt} /></dd></div>
-                <div><dt>{copy.hash}</dt><dd><code>{selected.hash}</code></dd></div>
-              </dl>
-              {selected.payload !== undefined ? <details className="dshDesktopPmWbPayload"><summary>{copy.payload}</summary><pre>{JSON.stringify(selected.payload, null, 2)}</pre></details> : null}
-              {doi !== undefined ? <a href={doi} target="_blank" rel="noopener noreferrer">{copy.openDoi}<ExternalLink size={13} aria-hidden="true" /></a> : <p className="dshDesktopPmWbMuted">{copy.sourceReferenceOnly}</p>}
-            </>
+    <div className="dshDesktopPmWbColumnStack">
+      <EvidenceStats rows={rows} copy={copy} />
+      <div className="dshDesktopPmWbColumns">
+        <section className="dshDesktopPmWbPanel" aria-labelledby={dataHeading}>
+          <header className="dshDesktopPmWbPanelHead"><h3 id={dataHeading}>{copy.dataHeading} · {rows.length}</h3><p>{copy.dataHint}</p></header>
+          {rows.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noEvidence}</p> : (
+            <table className="dshDesktopPmWbTable" aria-labelledby={dataHeading}>
+              <thead><tr><th scope="col">{copy.entryId}</th><th scope="col">{copy.claim}</th><th scope="col">{copy.polarity}</th></tr></thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.id} data-selected={row.id === selected?.id}>
+                    <th scope="row"><button type="button" aria-pressed={row.id === selected?.id} aria-controls={inspectorId} onClick={() => {
+                      onSelect(row.id)
+                      // Keep the inline inspector discoverable when the two columns stack.
+                      inspectorRef.current?.focus()
+                    }}><code>{row.id}</code></button></th>
+                    <td>{row.claimSupport}</td>
+                    <td><span className="dshDesktopPmWbBadge" data-tone={row.polarity}>{copy.polarities[row.polarity]}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
-        </div>
-      </aside>
+        </section>
+        <aside ref={inspectorRef} tabIndex={-1} id={inspectorId} className="dshDesktopPmWbPanel" aria-labelledby={inspectorHeading}>
+          <header className="dshDesktopPmWbPanelHead"><h3 id={inspectorHeading}>{copy.evidenceDetail}</h3></header>
+          <div className="dshDesktopPmWbPanelBody">
+            {selected === undefined ? <p>{copy.selectEvidence}</p> : (
+              <>
+                <p className="dshDesktopPmWbEyebrow"><code>{selected.id}</code><span className="dshDesktopPmWbBadge" data-tone={selected.polarity}>{copy.polarities[selected.polarity]}</span></p>
+                <p className="dshDesktopPmWbClaim">{selected.claimSupport}</p>
+                <dl className="dshDesktopPmWbRecords">
+                  <div><dt>{copy.strength}</dt><dd>{copy.strengths[selected.strength]}</dd></div>
+                  <div><dt>{copy.source}</dt><dd>{localize(copy.sourceTypes, selected.sourceRef.type)} · <code>{selected.sourceRef.ref}</code></dd></div>
+                  {selected.observationId !== undefined ? <div><dt>{copy.observation}</dt><dd><code>{selected.observationId}</code></dd></div> : null}
+                  <div><dt>{copy.recordTime}</dt><dd><RecordedTime value={selected.recordedAt} /></dd></div>
+                  <div><dt>{copy.hash}</dt><dd><code className="dshDesktopPmWbHash">{selected.hash}</code></dd></div>
+                </dl>
+                {selected.payload !== undefined ? <details className="dshDesktopPmWbPayload"><summary>{copy.payload}</summary><pre>{JSON.stringify(selected.payload, null, 2)}</pre></details> : null}
+                {doi !== undefined ? <a href={doi} target="_blank" rel="noopener noreferrer">{copy.openDoi}<ExternalLink size={13} aria-hidden="true" /></a> : <p className="dshDesktopPmWbMuted">{copy.sourceReferenceOnly}</p>}
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+/** Simple layered SVG mechanism view: nodes on typed columns, edges as arcs. */
+function MechanismGraph({ state, copy }: { readonly state: PmProjectState; readonly copy: PmWorkbenchCopy }) {
+  const columns = ['condition', 'process', 'structure', 'property', 'material'] as const
+  const width = 960
+  const colWidth = width / columns.length
+  const rowHeight = 66
+  const marginY = 26
+  const positions = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>()
+    const usedRows = new Map<string, number>()
+    for (const node of state.mechanism.nodes) {
+      const type = columns.includes(node.type as typeof columns[number]) ? node.type : 'property'
+      const column = columns.indexOf(type as typeof columns[number])
+      const row = usedRows.get(type) ?? 0
+      usedRows.set(type, row + 1)
+      map.set(node.id, { x: column * colWidth + colWidth / 2, y: marginY + row * rowHeight })
+    }
+    return map
+  }, [state.mechanism.nodes])
+  const maxRows = Math.max(1, ...[...positions.values()].map(p => p.y))
+  const height = maxRows + 60
+  if (state.mechanism.nodes.length === 0) return null
+  const tones: Record<string, string> = { condition: 'var(--pm-series-1)', process: 'var(--pm-series-3)', structure: 'var(--pm-series-2)', property: 'var(--pm-series-4)', material: 'var(--pm-series-6)' }
+  return (
+    <div className="dshDesktopPmWbGraphWrap">
+      <svg className="dshDesktopPmWbGraph" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={copy.mechanismCount}>
+        {state.mechanism.edges.map(edge => {
+          const from = positions.get(edge.from)
+          const to = positions.get(edge.to)
+          if (from === undefined || to === undefined) return null
+          const midX = (from.x + to.x) / 2
+          return (
+            <path
+              key={edge.id}
+              d={`M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`}
+              className="dshDesktopPmWbGraphEdge"
+              data-relation={edge.relation}
+              data-applicability={edge.applicability}
+            />
+          )
+        })}
+        {state.mechanism.nodes.map(node => {
+          const pos = positions.get(node.id)
+          if (pos === undefined) return null
+          const tone = tones[node.type] ?? 'var(--pm-series-1)'
+          return (
+            <g key={node.id} className="dshDesktopPmWbGraphNode" transform={`translate(${pos.x}, ${pos.y})`}>
+              <circle r="8" fill={tone} />
+              <text y="26" textAnchor="middle">{node.name}{node.symbol === undefined ? '' : ` (${node.symbol})`}</text>
+            </g>
+          )
+        })}
+      </svg>
+      <div className="dshDesktopPmWbGraphLegend">
+        {columns.map(type => <span key={type}><i style={{ background: tones[type] }} aria-hidden="true" />{type}</span>)}
+      </div>
+    </div>
+  )
+}
+
+function MechanismPane({ state, copy, onSelect }: {
+  readonly state: PmProjectState
+  readonly copy: PmWorkbenchCopy
+  readonly onSelect: (id: string) => void
+}) {
+  return (
+    <div className="dshDesktopPmWbColumnStack">
+      {state.mechanism.nodes.length > 0 ? <MechanismGraph state={state} copy={copy} /> : null}
+      <div className="dshDesktopPmWbColumns">
+        <section className="dshDesktopPmWbPanel">
+          <header className="dshDesktopPmWbPanelHead"><h3>{copy.nodeCount} · {state.mechanism.nodes.length}</h3></header>
+          <div className="dshDesktopPmWbList">
+            {state.mechanism.nodes.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noNodes}</p> : null}
+            {state.mechanism.nodes.map(node => <article key={node.id}><strong>{node.name}</strong><p className="dshDesktopPmWbMuted">{[node.type, node.symbol, node.unit].filter(Boolean).join(' · ')}</p></article>)}
+          </div>
+        </section>
+        <section className="dshDesktopPmWbPanel">
+          <header className="dshDesktopPmWbPanelHead"><h3>{copy.mechanismCount} · {state.mechanism.edges.length}</h3></header>
+          <div className="dshDesktopPmWbList">
+            {state.mechanism.edges.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noEdges}</p> : null}
+            {state.mechanism.edges.map(edge => {
+              const nameOf = (id: string) => state.mechanism.nodes.find(node => node.id === id)?.name ?? id
+              return (
+                <article key={edge.id}>
+                  <header><span className="dshDesktopPmWbBadge" data-tone={edge.applicability}>{localize(copy.edgeStatuses, edge.applicability)}</span><span>{edge.relation}</span></header>
+                  <p>{nameOf(edge.from)} → {nameOf(edge.to)}</p>
+                  {edge.equation !== undefined ? <code>{edge.equation}</code> : null}
+                  <EvidenceLinks state={state} ids={edge.evidenceIds} copy={copy} onSelect={onSelect} />
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function KnowledgePane({ state, copy, onSelect }: {
+  readonly state: PmProjectState
+  readonly copy: PmWorkbenchCopy
+  readonly onSelect: (id: string) => void
+}) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const toggle = (id: string) => {
+    setOpen(current => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  return (
+    <div className="dshDesktopPmWbList">
+      <header className="dshDesktopPmWbPanelHead"><h3>{copy.sharedKnowledge}</h3><p>{copy.sharedKnowledgeHint}</p></header>
+      {state.knowledge.length === 0 ? <p className="dshDesktopPmWbNotice">{copy.noCards}</p> : null}
+      {state.knowledge.map(card => {
+        const expanded = open.has(card.id)
+        const evidenceCount = card.links?.evidenceIds?.length ?? 0
+        return (
+          <article key={card.id} className="dshDesktopPmWbCard" data-open={expanded}>
+            <header>
+              <button type="button" className="dshDesktopPmWbCardToggle" aria-expanded={expanded} onClick={() => { toggle(card.id) }}>
+                {expanded ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                <code>{card.id}</code>
+                <strong>{card.title}</strong>
+              </button>
+              <span className="dshDesktopPmWbCardChips">
+                <span className="dshDesktopPmWbBadge" data-tone={card.status}>{localize(copy.cardStatuses, card.status)}</span>
+                <span className="dshDesktopPmWbBadge">{card.kind}</span>
+                {evidenceCount > 0 ? <span className="dshDesktopPmWbBadge">{copy.cardEvidenceCount} {evidenceCount}</span> : null}
+              </span>
+            </header>
+            {expanded ? (
+              <>
+                <p className="dshDesktopPmWbCardBody">{card.body}</p>
+                <dl className="dshDesktopPmWbToolList">
+                  <div>
+                    <dt>{copy.cardSourceProject}</dt>
+                    <dd><code>{card.projectId ?? '—'}</code></dd>
+                  </div>
+                  <div>
+                    <dt>{copy.cardEvidenceCount}</dt>
+                    <dd>{evidenceCount}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.cardKbState}</dt>
+                    <dd>
+                      {card.kbPath === undefined
+                        ? copy.cardKbPending
+                        : card.promotedError === undefined
+                          ? <>{copy.cardKbArchived} <code>{card.kbPath}</code></>
+                          : <span title={card.promotedError}>{copy.cardKbDegraded}</span>}
+                    </dd>
+                  </div>
+                </dl>
+                <EvidenceLinks state={state} ids={card.links?.evidenceIds} copy={copy} onSelect={onSelect} />
+              </>
+            ) : (
+              <p className="dshDesktopPmWbCardSummary">{card.body.replace(/\s+/gu, ' ').slice(0, 140)}{card.body.length > 140 ? '…' : ''}</p>
+            )}
+          </article>
+        )
+      })}
     </div>
   )
 }

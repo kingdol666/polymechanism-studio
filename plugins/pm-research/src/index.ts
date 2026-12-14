@@ -126,12 +126,17 @@ export function apply(ctx: Context, config: PmResearchConfig = {}): void {
           const stateMatch = /^\/pm\/projects\/([^/]+)\/state$/u.exec(path)
           const produce = async (): Promise<unknown> => {
             if (path === '/pm/projects') {
+              // Newest first: the store scans directories in filesystem order,
+              // which made the workbench default to an arbitrary old project.
+              const ordered = [...await engine.listProjects()].sort((left, right) =>
+                String(right.createdAt ?? '').localeCompare(String(left.createdAt ?? '')) || right.id.localeCompare(left.id))
               return {
-                projects: (await engine.listProjects()).map(project => ({
+                projects: ordered.map(project => ({
                   id: project.id,
                   title: project.title,
                   status: project.status,
                   domain: project.domain,
+                  createdAt: project.createdAt,
                 })),
               }
             }
