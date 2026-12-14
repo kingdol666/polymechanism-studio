@@ -821,7 +821,7 @@ describe('published package surface', () => {
 
   it('fixes the installed application identity', () => {
     expect(workspaceManifest.version).toBeUndefined()
-    expect(manifest.version).toBe('2.7.0')
+    expect(manifest.version).toBe('2.7.1')
     expect(manifest.build?.productName).toBe('PolyMechanism Studio')
     expect(manifest.build?.appId).toBe('studio.polymechanism.desktop')
     expect(manifest.build?.asar).toBe(false)
@@ -991,6 +991,7 @@ describe('published package surface', () => {
       expect(manifest.build?.[platform]?.extraResources, platform).toEqual([
         { from: '.desktop-build/runtime', to: 'runtime' },
         { from: '../science/src', to: 'app/science/src' },
+        { from: '../science/browser', to: 'app/science/browser' },
         { from: '../science/pylibs', to: 'app/science/pylibs' },
         { from: '../skills', to: 'app/skills' },
         { from: '../knowledge', to: 'app/knowledge' },
