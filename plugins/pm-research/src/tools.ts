@@ -1,10 +1,13 @@
 /** Agent-facing pm tools: permission-checked handlers over the research engine. */
 
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { defineTool, type ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PmResearchEngine } from './service.ts'
 import { actingPreset, canUseTool, type PresetResolver } from './permissions.ts'
 import { renderJson, toToolJson } from './tool-json.ts'
+import { sessionWorkspace } from './science.ts'
 import { registerMechanismTools } from './tools-mechanism.ts'
 import { registerKnowledgeTools } from './tools-knowledge.ts'
 import { registerSimTools } from './tools-sim.ts'
@@ -15,6 +18,35 @@ import { registerWaxsProTools } from './tools-waxspro.ts'
 
 /** Structured tool envelope (docs 09 §1). */
 type PmEnvelope = Record<string, unknown>
+
+const DOMAIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/u
+const BUILTIN_DOMAINS = ['pva-optical-film', 'generic-polymer'] as const
+
+/**
+ * List the workspace-registered domain ids (`<workspace>/domains/<id>/domain.json`).
+ * @param root - workspace root from the calling agent session.
+ * @returns registered ids; empty when the workspace has no registry yet.
+ */
+async function registeredDomainIds(root: string): Promise<string[]> {
+  const ids: string[] = []
+  let entries: Awaited<ReturnType<typeof readdir>> = []
+  try {
+    entries = await readdir(join(root, 'domains'), { withFileTypes: true })
+  } catch {
+    return ids
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    try {
+      const raw = await readFile(join(root, 'domains', entry.name, 'domain.json'), 'utf8')
+      const parsed = JSON.parse(raw) as { id?: unknown }
+      ids.push(typeof parsed.id === 'string' && parsed.id.length > 0 ? parsed.id : entry.name)
+    } catch {
+      // A malformed domain.json does not register a domain.
+    }
+  }
+  return ids
+}
 
 function failure(code: string, message: string, hint?: string): PmEnvelope {
   return hint === undefined ? { ok: false, error: { code, message } } : { ok: false, error: { code, message, hint } }
@@ -72,11 +104,11 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
   ctx.inject(['tools'], (scope) => {
     scope.tools.register(defineTool({
       name: 'pm_project_create',
-      description: '创建高分子科研项目（题目 + 机理问题 + 领域）',
+      description: '创建高分子科研项目（题目 + 机理问题 + 领域）。domain 用工作区已注册的领域 id（domain_bootstrap/domains/<id>/domain.json），未注册时允许内置 pva-optical-film / generic-polymer；注册表非空但给的 id 不在其中会被拒绝并列出可用 id。',
       parameters: {
         title: { type: 'string', required: true },
         question: { type: 'string', required: true },
-        domain: { type: 'string', enum: ['pva-optical-film', 'generic-polymer'], required: true },
+        domain: { type: 'string', required: true, description: '领域 id（如 pla-phsq），须为小写字母/数字/连字符。' },
         preset: { type: 'string' },
         actor: { type: 'string' },
       },
@@ -84,10 +116,25 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
       async execute(args, exec) {
         const auth = authorize('pm_project_create', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
+        const domain = (args.domain ?? '').trim()
+        if (!DOMAIN_ID_PATTERN.test(domain)) {
+          return toToolJson(failure('INVALID_ARGUMENT', `domain "${domain}" is not a valid domain id`, 'use lowercase letters, digits and hyphens, e.g. pla-phsq'))
+        }
+        const builtin = (BUILTIN_DOMAINS as readonly string[]).includes(domain)
+        if (!builtin) {
+          const registered = await registeredDomainIds(sessionWorkspace(exec.agent))
+          if (registered.length > 0 && !registered.includes(domain)) {
+            return toToolJson(failure(
+              'DOMAIN_NOT_REGISTERED',
+              `domain "${domain}" is not registered in this workspace`,
+              `registered: ${registered.join(', ')}; run domain_bootstrap first or use one of them`,
+            ))
+          }
+        }
         const project = await engine.createProject({
           title: args.title,
           question: args.question,
-          domain: args.domain,
+          domain,
         }, auth.actor)
         return toToolJson({ ok: true, data: { project } })
       },
@@ -129,9 +176,12 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
 
     scope.tools.register(defineTool({
       name: 'pm_evidence_query',
-      description: '查询项目的证据账本',
+      description: '查询项目的证据账本。大账本建议分页（limit/offset）或按 ids 精确取：单次响应过大可能被模型传输层截断，分页可保证每条 payload 完整抵达。',
       parameters: {
         projectId: { type: 'string', required: true },
+        ids: { type: 'array', items: { type: 'string' }, description: '只取这些证据 id（可选）' },
+        limit: { type: 'integer', description: '最多返回条数（可选；缺省返回全部）' },
+        offset: { type: 'integer', description: '跳过前 N 条（配合 limit 分页，默认 0）' },
         preset: { type: 'string' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render: renderJson },
@@ -139,7 +189,25 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
         const auth = authorize('pm_evidence_query', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
         const items = await engine.queryEvidence(args.projectId)
-        return toToolJson({ ok: true, data: { items, total: items.length } })
+        const wanted = Array.isArray(args.ids) && args.ids.length > 0
+          ? new Set(args.ids.map(id => String(id)))
+          : undefined
+        const filtered = wanted === undefined ? items : items.filter(item => wanted.has(item.id))
+        const offset = Math.max(0, Math.trunc(Number(args.offset ?? 0)) || 0)
+        const limitRaw = args.limit === undefined ? undefined : Math.trunc(Number(args.limit))
+        const limit = limitRaw === undefined || !Number.isFinite(limitRaw) || limitRaw <= 0 ? undefined : limitRaw
+        const page = filtered.slice(offset, limit === undefined ? undefined : offset + limit)
+        return toToolJson({
+          ok: true,
+          data: {
+            items: page,
+            total: filtered.length,
+            ledgerTotal: items.length,
+            returned: page.length,
+            offset,
+            ...(limit === undefined ? {} : { limit }),
+          },
+        })
       },
     }))
 

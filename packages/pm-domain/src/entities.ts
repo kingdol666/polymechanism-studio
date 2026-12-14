@@ -8,7 +8,13 @@ export interface ResearchProject {
   readonly title: string
   /** The mechanistic question this project answers. */
   readonly question: string
-  readonly domain: 'pva-optical-film' | 'generic-polymer'
+  /**
+   * Domain id. Was the fixed pair `pva-optical-film` | `generic-polymer` through
+   * 2.7.0; since 2.7.1 any workspace-registered domain id (e.g. `pla-phsq`) is
+   * allowed so a project can bind the same domain the domain router registry
+   * holds, instead of being forced to a generic fallback.
+   */
+  readonly domain: string
   readonly status: 'active' | 'paused' | 'archived'
   /** ISO-8601 instant. */
   readonly createdAt: string

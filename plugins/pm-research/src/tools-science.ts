@@ -539,12 +539,13 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
         lossColumn: { type: 'string', description: '损耗模量 E″（MPa），可选' },
         tanDeltaColumn: { type: 'string', description: 'tanδ 列（可选；无 E″ 时直接用它取峰）' },
         plateauRangeC: { type: 'array', items: { type: 'number' }, description: '橡胶平台温度窗 [低, 高] °C' },
+        tanDeltaPeakRangeC: { type: 'array', items: { type: 'number' }, description: 'tanδ 峰搜索窗 [低, 高] °C（可选）。高于流动点时 E′ 塌陷会让 tanδ=E″/E′ 发散出数值伪峰（PLA 114 °C/7.4，而 Tm=178 °C），用此窗把 Tg 峰限定在固态区间；全局峰会同时返回（tanDeltaGlobalPeakC）供审计' },
         densityKgM3: { type: 'number', description: '密度（kg/m³），给出时计算 Mc' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: ScienceArgs & {
         dataPath: string; temperatureColumn?: string; storageColumn: string; lossColumn?: string
-        tanDeltaColumn?: string; plateauRangeC?: number[]; densityKgM3?: number
+        tanDeltaColumn?: string; plateauRangeC?: number[]; tanDeltaPeakRangeC?: number[]; densityKgM3?: number
       }, exec) {
         return analyze('pm_dma_analyze', 'dma', {
           ...args,
@@ -558,6 +559,7 @@ export function registerScienceTools(ctx: Context, engine: PmResearchEngine, res
           ...(series.z === undefined ? {} : { loss: series.z }),
           ...(series.w === undefined ? {} : { tanDelta: series.w }),
           ...(args.plateauRangeC === undefined ? {} : { plateauRangeC: args.plateauRangeC }),
+          ...(args.tanDeltaPeakRangeC === undefined ? {} : { tanDeltaPeakRangeC: args.tanDeltaPeakRangeC }),
           ...(args.densityKgM3 === undefined ? {} : { densityKgM3: args.densityKgM3 }),
         }), result => `DMA: tanδ Tg ${String(result.tanDeltaPeakC)} °C; plateau ${String(result.rubberyPlateauMPa)} MPa; ν ${String(result.crosslinkDensityMolM3)} mol/m³`, resolvePreset)
       },
