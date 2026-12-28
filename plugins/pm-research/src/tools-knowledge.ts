@@ -36,10 +36,12 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
   ctx.inject(['tools'], (scope) => {
     scope.tools.register(defineTool({
       name: 'pm_knowledge_query',
-      description: '检索 RSI 知识卡（scope/status 过滤）',
+      description: '检索 RSI 知识卡（scope/status/projectId/domain 过滤）。scope=project 时请传 projectId（或 domain）只看本项目/本域的卡，避免跨项目混入。',
       parameters: {
         scope: { type: 'string', enum: ['global', 'project', 'agent'] },
         status: { type: 'string', enum: ['pending', 'approved', 'rejected', 'superseded'] },
+        projectId: { type: 'string', description: '可选：只返回回链到该项目的卡' },
+        domain: { type: 'string', description: '可选：只返回该领域的卡' },
         preset: { type: 'string' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
@@ -49,7 +51,9 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
         const items = await engine.knowledge().all()
         const filtered = items.filter(card =>
           (args.scope === undefined || card.scope === args.scope)
-          && (args.status === undefined || card.status === args.status))
+          && (args.status === undefined || card.status === args.status)
+          && (args.projectId === undefined || args.projectId.trim() === '' || card.projectId === args.projectId.trim())
+          && (args.domain === undefined || args.domain.trim() === '' || card.domain === args.domain.trim()))
         return out({ ok: true, data: { items: filtered, total: filtered.length } })
       },
     }))
@@ -164,6 +168,20 @@ export function registerKnowledgeTools(ctx: Context, engine: PmResearchEngine, r
       async execute(args, exec) {
         const auth = deny('pm_gate_check', args, exec, resolvePreset)
         if (!auth.ok) return out(auth)
+        if (args.evidenceIds !== undefined && args.evidenceIds.length > 0) {
+          const known = new Set((await engine.queryEvidence(args.projectId)).map(item => item.id))
+          const missing = [...new Set(args.evidenceIds.filter(id => !known.has(id)))]
+          if (missing.length > 0) {
+            return out({
+              ok: false,
+              error: {
+                code: 'INVALID_EVIDENCE_ID',
+                message: `unknown evidenceIds: ${missing.join(', ')}`,
+                hint: 'query pm_evidence_query; do not trust remembered EV IDs after context compaction',
+              },
+            })
+          }
+        }
         let edge
         if (args.edgeId !== undefined) {
           const edges = await engine.mechanismGraph(args.projectId).allEdges()

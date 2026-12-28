@@ -29,7 +29,7 @@ const BUILTIN_DOMAINS = ['pva-optical-film', 'generic-polymer'] as const
  */
 async function registeredDomainIds(root: string): Promise<string[]> {
   const ids: string[] = []
-  let entries: Awaited<ReturnType<typeof readdir>> = []
+  let entries: import('node:fs').Dirent[] = []
   try {
     entries = await readdir(join(root, 'domains'), { withFileTypes: true })
   } catch {
@@ -50,6 +50,18 @@ async function registeredDomainIds(root: string): Promise<string[]> {
 
 function failure(code: string, message: string, hint?: string): PmEnvelope {
   return hint === undefined ? { ok: false, error: { code, message } } : { ok: false, error: { code, message, hint } }
+}
+
+/** Evidence ids that are not present in the project ledger. */
+async function missingEvidenceIds(
+  engine: PmResearchEngine,
+  projectId: string,
+  ids: readonly string[] | undefined,
+): Promise<string[]> {
+  if (ids === undefined || ids.length === 0) return []
+  const ledger = await engine.queryEvidence(projectId)
+  const known = new Set(ledger.map(item => item.id))
+  return [...new Set(ids.filter(id => !known.has(id)))]
 }
 
 /** Common arguments every pm tool accepts for authorization. */
@@ -259,6 +271,14 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
           expectedIfFalse: args.testDesign.expectedIfFalse ?? '',
         }
         try {
+          const missing = await missingEvidenceIds(engine, args.projectId, args.evidenceIds)
+          if (missing.length > 0) {
+            return toToolJson(failure(
+              'INVALID_EVIDENCE_ID',
+              `unknown evidenceIds: ${missing.join(', ')}`,
+              'IDs must exist in the project ledger; call pm_evidence_query to refresh them (context compaction can corrupt remembered IDs)',
+            ))
+          }
           const hypothesis = await engine.proposeHypothesis(args.projectId, {
             statement: args.statement,
             competitors: args.competitors ?? [],
@@ -275,7 +295,11 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
 
     scope.tools.register(defineTool({
       name: 'pm_hypothesis_transition',
-      description: '假设状态迁移（服务端状态机 + 证据门槛强制）',
+      description: [
+        '假设状态迁移（服务端状态机 + 证据门槛强制）。',
+        '合法转移表：proposed→conditional/archived；conditional→under_test/archived；under_test→supported/refuted/conditional/archived；supported/refuted→archived。',
+        '非法转移返回 GATE_BLOCKED + detail.legalPathToTarget（最短合法链）与对应 hint；结论被证据门槛拒绝时 hint 才要求补证据（≥2 条含 ≥1 strong 且极性匹配，并显式排除竞争者）。',
+      ].join('\n'),
       parameters: {
         projectId: { type: 'string', required: true },
         hypothesisId: { type: 'string', required: true },
@@ -290,14 +314,64 @@ export function registerPmTools(ctx: Context, engine: PmResearchEngine, resolveP
       async execute(args, exec) {
         const auth = authorize('pm_hypothesis_transition', args, exec, resolvePreset)
         if (!auth.ok) return toToolJson(auth)
+        const missing = await missingEvidenceIds(engine, args.projectId, args.evidenceIds)
+        if (missing.length > 0) {
+          return toToolJson(failure(
+            'INVALID_EVIDENCE_ID',
+            `unknown evidenceIds: ${missing.join(', ')}`,
+            'IDs must exist in the project ledger; call pm_evidence_query to refresh them (context compaction can corrupt remembered IDs)',
+          ))
+        }
         const verdict = await engine.transitionHypothesis(
           args.projectId, args.hypothesisId, args.to, args.rationale, auth.actor,
           args.evidenceIds, args.excludedCompetitors,
         )
         if (!verdict.legal) {
-          return toToolJson(failure('GATE_BLOCKED', verdict.reason ?? 'transition blocked', 'cite more/stronger evidence via pm_evidence_record, then retry'))
+          const detail = verdict.detail
+          if (detail?.kind === 'illegal-transition') {
+            const path = detail.legalPathToTarget
+            const hint = path !== null && path.length > 1
+              ? `to reach ${detail.to}: ${path.join(' → ')}; call pm_hypothesis_transition step by step (each step is audit-logged)`
+              : `from ${detail.from} the legal next states are: ${detail.allowed.join(', ')}`
+            return toToolJson({
+              ok: false,
+              error: { code: 'GATE_BLOCKED', message: verdict.reason ?? 'transition blocked', hint, detail },
+            })
+          }
+          if (detail?.kind === 'conclusion-gate' || detail?.kind === 'missing-discriminating-test') {
+            const hint = detail.kind === 'missing-discriminating-test'
+              ? 'the hypothesis needs a discriminatingTest (propose it in pm_hypothesis_propose) before a conclusion'
+              : 'conclusion gate: cite at least 2 evidence items including 1 strong with matching polarity (supports for supported / refutes for refuted), and list every declared competitor in excludedCompetitors; then retry'
+            return toToolJson({
+              ok: false,
+              error: { code: 'GATE_BLOCKED', message: verdict.reason ?? 'transition blocked', hint, detail },
+            })
+          }
+          return toToolJson(failure('GATE_BLOCKED', verdict.reason ?? 'transition blocked', 'transition blocked by the state machine or scientific gate; see error.detail'))
         }
         return toToolJson({ ok: true, data: { hypothesis: verdict.hypothesis } })
+      },
+    }))
+
+    scope.tools.register(defineTool({
+      name: 'pm_hypothesis_query',
+      description: '查询项目假设（只读状态机视图）：返回每条假设的 id/statement/status/competitors/evidenceIds/discriminatingTest 与按状态计数；收尾核对终态、报告引用前用它，不必依赖 transition 回执。',
+      parameters: {
+        projectId: { type: 'string', required: true },
+        status: { type: 'string', enum: ['proposed', 'conditional', 'under_test', 'supported', 'refuted', 'archived'] },
+        preset: { type: 'string' },
+      },
+      output: { schema: { type: 'object', additionalProperties: true }, render: renderJson },
+      async execute(args, exec) {
+        const auth = authorize('pm_hypothesis_query', args, exec, resolvePreset)
+        if (!auth.ok) return toToolJson(auth)
+        const project = await engine.getProject(args.projectId)
+        if (project === undefined) return toToolJson(failure('NOT_FOUND', `project ${args.projectId} not found`, 'create the project first with pm_project_create'))
+        const all = await engine.listHypotheses(args.projectId)
+        const items = args.status === undefined ? all : all.filter(item => item.status === args.status)
+        const byStatus: Record<string, number> = {}
+        for (const item of all) byStatus[item.status] = (byStatus[item.status] ?? 0) + 1
+        return toToolJson({ ok: true, data: { items, total: items.length, byStatus } })
       },
     }))
 

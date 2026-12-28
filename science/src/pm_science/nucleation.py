@@ -55,6 +55,16 @@ def _ols(x: np.ndarray, y: np.ndarray) -> dict[str, float]:
             "r2": r2, "p": p_value, "n": float(n)}
 
 
+def _format_p(p: float) -> str | None:
+    if not math.isfinite(p):
+        return None
+    if p < 1e-6:
+        return "<1e-6"
+    if p < 1e-4:
+        return "%.2e" % p
+    return "%.6g" % p
+
+
 def nucleation_analyze(
     sample: list[str],
     time: list[float],
@@ -63,6 +73,8 @@ def nucleation_analyze(
     density_per_mm2: list[float] | None = None,
     time_unit: str = "min",
     reference: str | None = None,
+    growth_change_fraction: float = _GROWTH_CHANGE_FRACTION,
+    nucleation_change_fraction: float = _NUCLEATION_CHANGE_FRACTION,
 ) -> dict[str, object]:
     """Compare spherulite growth and nucleus density across samples.
 
@@ -73,8 +85,16 @@ def nucleation_analyze(
     counts were not measured.
     @param time_unit - min (default) or s; converted to minutes for output.
     @param reference - reference sample label (default: first label seen).
+    @param growth_change_fraction - relative |G/ref − 1| threshold (default 0.10).
+    @param nucleation_change_fraction - relative N increase threshold (default 0.25).
     @returns per-sample growth fits plus pairwise mechanism verdicts.
     """
+    growth_threshold = float(growth_change_fraction)
+    nucleation_threshold = float(nucleation_change_fraction)
+    if not (0.0 < growth_threshold < 1.0):
+        raise ValueError("growth_change_fraction must be in (0, 1)")
+    if not (0.0 < nucleation_threshold < 10.0):
+        raise ValueError("nucleation_change_fraction must be in (0, 10)")
     if not (len(sample) == len(time) == len(radius_um)):
         raise ValueError("sample/time/radius arrays must have equal length")
     if density_per_mm2 is not None and len(density_per_mm2) != len(time):
@@ -151,6 +171,7 @@ def nucleation_analyze(
             "growthRateStdErr": None if not math.isfinite(growth_se) else round(growth_se, 6),
             "growthR2": None if not math.isfinite(growth_r2) else round(growth_r2, 5),
             "growthPValue": None if not math.isfinite(growth_p) else round(growth_p, 6),
+            "growthPValueFormatted": _format_p(growth_p),
             "nucleationDensityPerMm2": None if density_mean is None else round(density_mean, 6),
             "nucleationRatePerMm2Min": None if density_rate is None else round(density_rate, 6),
             "warnings": warning_list,
@@ -182,12 +203,12 @@ def nucleation_analyze(
             diff_p = float(2.0 * stats.t.sf(t_stat, degrees))
         growth_changed = (
             growth_ratio is not None
-            and abs(growth_ratio - 1.0) >= _GROWTH_CHANGE_FRACTION
+            and abs(growth_ratio - 1.0) >= growth_threshold
             and (not math.isfinite(diff_p) or diff_p < 0.05)
         )
         nucleation_changed = (
             density_ratio is not None
-            and density_ratio - 1.0 >= _NUCLEATION_CHANGE_FRACTION
+            and density_ratio - 1.0 >= nucleation_threshold
         )
         if density is None or ref_density is None:
             verdict = "insufficient-nucleation-density"
@@ -197,10 +218,10 @@ def nucleation_analyze(
             rationale = "G 与 N 同时显著变化：成核与生长共同作用"
         elif nucleation_changed:
             verdict = "heterogeneous-nucleation"
-            rationale = "N 上升 ≥25% 而 G 未变：异相成核主导"
+            rationale = "N 上升 ≥%.0f%% 而 G 未变：异相成核主导" % (100.0 * nucleation_threshold)
         elif growth_changed:
             verdict = "growth-dominated"
-            rationale = "G 变化 ≥10% 而 N 未升：链活动性/塑化主导生长"
+            rationale = "G 变化 ≥%.0f%% 而 N 未升：链活动性/塑化主导生长" % (100.0 * growth_threshold)
         else:
             verdict = "no-detectable-difference"
             rationale = "G 与 N 均在阈值内：该条件下无可检出的动力学差异"
@@ -209,6 +230,7 @@ def nucleation_analyze(
             "reference": ref_label,
             "growthRatio": None if growth_ratio is None else round(growth_ratio, 5),
             "growthDiffPValue": None if not math.isfinite(diff_p) else round(diff_p, 6),
+            "growthDiffPValueFormatted": _format_p(diff_p),
             "densityRatio": None if density_ratio is None else round(density_ratio, 5),
             "growthChanged": growth_changed,
             "nucleationChanged": nucleation_changed,
@@ -231,6 +253,21 @@ def nucleation_analyze(
         else:
             summary_verdict = "no-detectable-difference"
 
+    # Statistically significant growth differences whose effect size stays
+    # below the pre-set threshold: the report should say "significant but <10%".
+    significant_within = []
+    for item in comparisons:
+        p = item["growthDiffPValue"]
+        if isinstance(p, (int, float)) and p < 0.05 and not item["growthChanged"]:
+            significant_within.append({
+                "sample": item["sample"],
+                "growthRatio": item["growthRatio"],
+                "pValue": p,
+                "pValueFormatted": item["growthDiffPValueFormatted"],
+                "note": "statistically significant but |ratio-1| below growthChangeFraction=%.2f"
+                        % growth_threshold,
+            })
+
     return {
         "status": "OK",
         "reference": ref_label,
@@ -240,9 +277,10 @@ def nucleation_analyze(
         "summary": {
             "verdict": summary_verdict,
             "thresholds": {
-                "growthChangeFraction": _GROWTH_CHANGE_FRACTION,
-                "nucleationChangeFraction": _NUCLEATION_CHANGE_FRACTION,
+                "growthChangeFraction": growth_threshold,
+                "nucleationChangeFraction": nucleation_threshold,
             },
+            "significantButWithinThreshold": significant_within,
             "note": "G 由 R(t) 线性回归得到；N 为表格中 N 的均值；结论需重复实验与独立表征（FTIR/WAXS 分散性）支撑。",
         },
     }

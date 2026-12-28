@@ -31,6 +31,32 @@ def _array(value: object) -> np.ndarray:
     return np.asarray(value, dtype=float)
 
 
+def _json_safe(value: object) -> object:
+    """Replace non-finite floats (NaN/Inf) with None for strict JSON output.
+
+    Python's json.dumps emits bare NaN/Infinity by default, which the Host's
+    JSON.parse rejects ("science process exited 0" with no envelope). Preview
+    tables and some QC stats legitimately contain missing cells / infinite
+    ratios, so sanitize once at the CLI boundary.
+    """
+    if isinstance(value, float):
+        return value if np.isfinite(value) else None
+    if isinstance(value, (np.floating,)):
+        number = float(value)
+        return number if np.isfinite(number) else None
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return _json_safe(value.tolist())
+    return value
+
+
 def _waxs(args: dict[str, object]) -> dict[str, object]:
     from pm_science.waxs import waxs_crystallinity
 
@@ -91,7 +117,8 @@ def _literature_read(args: dict[str, object]) -> dict[str, object]:
     from pypdf import PdfReader
 
     path = Path(str(args["path"]))
-    max_chars = int(args.get("maxChars", 16000))
+    max_chars = max(1, int(args.get("maxChars", 16000)))
+    start = max(0, int(args.get("startChar", 0)))
     reader = PdfReader(str(path))
     passages: list[str] = []
     for page in reader.pages:
@@ -103,6 +130,8 @@ def _literature_read(args: dict[str, object]) -> dict[str, object]:
     meta = reader.metadata or {}
     title = meta.get("/Title") if hasattr(meta, "get") else None
     author = meta.get("/Author") if hasattr(meta, "get") else None
+    window = text[start:start + max_chars]
+    next_start = start + len(window)
     return {
         "status": "OK",
         "path": str(path),
@@ -110,8 +139,10 @@ def _literature_read(args: dict[str, object]) -> dict[str, object]:
         "title": str(title) if title else None,
         "author": str(author) if author else None,
         "chars": len(text),
-        "truncated": len(text) > max_chars,
-        "text": text[:max_chars],
+        "startChar": start,
+        "truncated": next_start < len(text),
+        "nextStartChar": next_start if next_start < len(text) else None,
+        "text": window,
     }
 
 
@@ -235,6 +266,19 @@ def _avrami(args: dict[str, object]) -> dict[str, object]:
     if exponent is None or rate is None or not isinstance(predict_time, list):
         raise ValueError("avrami needs time+crystallinity lists, or n+K+predictTime")
     return avrami_predict(float(exponent), float(rate), [float(v) for v in predict_time])
+
+
+def _iso_crystallization(args: dict[str, object]) -> dict[str, object]:
+    from pm_science.iso_crystallization import isothermal_crystallization_analyze
+
+    return isothermal_crystallization_analyze(
+        [float(v) for v in args["time"]],
+        [float(v) for v in args["conversion"]],
+        time_unit=str(args.get("timeUnit", "min")),
+        conversion_unit=None if args.get("conversionUnit") is None else str(args["conversionUnit"]),
+        fit_min=float(args.get("fitMin", 0.05)),
+        fit_max=float(args.get("fitMax", 0.8)),
+    )
 
 
 def _flory(args: dict[str, object]) -> dict[str, object]:
@@ -363,6 +407,7 @@ def _report(args: dict[str, object]) -> dict[str, object]:
         payload,
         str(args["outputDir"]),
         str(args.get("name", "report")),
+        dry_run=bool(args.get("dryRun", False)),
     )
 
 
@@ -380,6 +425,8 @@ def _dsc(args: dict[str, object]) -> dict[str, object]:
     mass = args.get("sampleMassMg")
     tg_range = args.get("tgRangeC")
     gate = args.get("transitionGate")
+    melting_window = args.get("meltingWindowC")
+    cold_window = args.get("coldCrystallizationWindowC")
     return dsc_analyze(
         _array(args["temperature"]),
         _array(args["heatFlow"]),
@@ -391,6 +438,9 @@ def _dsc(args: dict[str, object]) -> dict[str, object]:
         tg_range_c=None if tg_range is None else (float(tg_range[0]), float(tg_range[1])),
         heat_flow_unit=str(args.get("heatFlowUnit", "mW")),
         transition_gate=gate if isinstance(gate, dict) else None,
+        melting_window_c=None if melting_window is None else (float(melting_window[0]), float(melting_window[1])),
+        cold_crystallization_window_c=None if cold_window is None else (float(cold_window[0]), float(cold_window[1])),
+        baseline_mode=str(args.get("baselineMode", "robust_quadratic")),
     )
 
 
@@ -458,6 +508,7 @@ def _tga(args: dict[str, object]) -> dict[str, object]:
     from pm_science.tga import tga_analyze
 
     time = args.get("time")
+    dtg = args.get("dtg")
     return tga_analyze(
         _array(args["temperature"]),
         _array(args["mass"]),
@@ -467,6 +518,9 @@ def _tga(args: dict[str, object]) -> dict[str, object]:
         atmosphere=None if args.get("atmosphere") is None else str(args["atmosphere"]),
         time_s=None if time is None else _array(time),
         time_unit=str(args.get("timeUnit", "s")),
+        time_unit_inferred=bool(args.get("timeUnitInferred", False)),
+        time_unit_source=str(args.get("timeUnitSource", "explicit")),
+        dtg_percent_per_min=None if dtg is None else _array(dtg),
     )
 
 
@@ -477,6 +531,7 @@ def _dma(args: dict[str, object]) -> dict[str, object]:
     tan = args.get("tanDelta")
     plateau = args.get("plateauRangeC")
     tan_peak = args.get("tanDeltaPeakRangeC")
+    references = args.get("referenceTemperaturesC")
     return dma_analyze(
         _array(args["temperature"]),
         _array(args["storage"]),
@@ -485,6 +540,9 @@ def _dma(args: dict[str, object]) -> dict[str, object]:
         plateau_range_c=None if plateau is None else (float(plateau[0]), float(plateau[1])),
         tan_delta_peak_range_c=None if tan_peak is None else (float(tan_peak[0]), float(tan_peak[1])),
         density_kg_m3=None if args.get("densityKgM3") is None else float(args["densityKgM3"]),
+        duplicate_policy=str(args.get("duplicatePolicy", "none")),
+        plateau_min_fraction_of_max=float(args.get("plateauMinFractionOfMax", 0.01)),
+        reference_temperatures_c=tuple(float(v) for v in references) if isinstance(references, (list, tuple)) else (25.0, 40.0, 60.0, 80.0, 100.0),
     )
 
 
@@ -504,6 +562,8 @@ def _nucleation(args: dict[str, object]) -> dict[str, object]:
         density_per_mm2=density,
         time_unit=str(args.get("timeUnit", "min")),
         reference=None if reference is None else str(reference),
+        growth_change_fraction=float(args.get("growthChangeFraction", 0.10)),
+        nucleation_change_fraction=float(args.get("nucleationChangeFraction", 0.25)),
     )
 
 
@@ -555,6 +615,7 @@ def _import(args: dict[str, object]) -> dict[str, object]:
     gauge = args.get("gaugeLengthMm")
     area = args.get("areaMm2")
     mass = args.get("sampleMassMg")
+    heating_rate = args.get("heatingRateCPerMin")
     return import_instrument(
         str(args["path"]),
         output_dir=str(args["outputDir"]),
@@ -562,6 +623,7 @@ def _import(args: dict[str, object]) -> dict[str, object]:
         gauge_length_mm=None if gauge is None else float(gauge),
         area_mm2=None if area is None else float(area),
         sample_mass_mg=None if mass is None else float(mass),
+        heating_rate_c_per_min=None if heating_rate is None else float(heating_rate),
         x_column=None if args.get("xColumn") is None else str(args.get("xColumn")),
         y_column=None if args.get("yColumn") is None else str(args.get("yColumn")),
         sheet_name=None if args.get("sheetName") is None else str(args.get("sheetName")),
@@ -610,6 +672,7 @@ HANDLERS = {
     "viscoelastic": _viscoelastic,
     "chain_stats": _chain_stats,
     "avrami": _avrami,
+    "iso_crystallization": _iso_crystallization,
     "flory": _flory,
     "tg_blend": _tg_blend,
     "diffusion": _diffusion,
@@ -628,12 +691,17 @@ def main() -> int:
         if handler is None:
             raise ValueError(f"unknown science tool: {tool}")
         data = handler(dict(request.get("args") or {}))
-        print(json.dumps({"ok": True, "data": data}, ensure_ascii=False))
+        print(json.dumps({"ok": True, "data": _json_safe(data)}, ensure_ascii=False, allow_nan=False))
         return 0
     except Exception as cause:  # noqa: BLE001 - the Host turns this into a tool error
+        message = str(cause)
+        code = "SCIENCE_TOOL_FAILED"
+        if message.startswith("INVALID_HYPOTHESES:"):
+            code = "INVALID_HYPOTHESES"
+            message = message.split(":", 1)[1].strip()
         print(json.dumps({
             "ok": False,
-            "error": {"code": "SCIENCE_TOOL_FAILED", "message": str(cause)},
+            "error": {"code": code, "message": message},
         }, ensure_ascii=False))
         return 1
 

@@ -24,10 +24,12 @@ metadata:
 ## 入库
 
 - **论文下载自动入库**：`pm_literature_download` / `pm_literature_browser_download` 成功后返回
-  `data.kbIngest`；`ok:true` 表示已由 `kb_ingest` 建立索引，`skipped` 表示 KB 插件未装（文件仍在磁盘）。
+  `data.kbIngest`；`ok:true` 表示已由 `kb_ingest` 建立索引，`skipped` 表示 KB 插件未装/领域未配置（文件仍在磁盘）。
+  一步到位写法：`pm_literature_download({doi, targetPath, domain:'pla-phsq', tags:['referee-2026-12-15']})`——domain/tags 会透传给自动 `kb_ingest`，无需再单独 `kb_ingest(force:true)`。
+- **已有文件补标签**：对已入库文件再次 `kb_ingest` 传入新 tags 会就地更新 tags（返回 `files[].tags` 为更新后的标签，`status:"skipped"` 不代表失败），不必整文件重灌。
 - **手动存一段**：用户说“把这段/这个结论/这组参数存入知识库”时，调用
   `pm_kb_note`（`text` 必填，`title`/`tags` 可选）。它写入 `literature/notes/` 并自动 `kb_ingest`。
-- 入库后立刻用 `kb_search` 用标题关键词复核一次，确认能检索到再回复用户。
+- 入库后立刻用 `kb_search`（可加 `filters.tags`）复核一次，确认能检索到再回复用户。
 
 ## 与记忆的分工
 

@@ -64,19 +64,24 @@ metadata:
   "uncertaintyColumn": "crystallinity_sd",
   "hypotheses": "[
     {\"id\":\"H1\",\"name\":\"strain-induced crystallization\",\"rationale\":\"仿射拉伸提高取向与成核密度\",\"terms\":[
-      {\"response\":\"crystallinity\",\"form\":\"power\",\"factors\":[\"stretch_ratio\"]},
-      {\"response\":\"birefringence\",\"form\":\"linear\",\"factors\":[\"stretch_ratio\"]}],
-      \"predictions\":[{\"response\":\"modulus\",\"direction\":\"+\",\"factor\":\"stretch_ratio\"}]},
+      {\"response\":\"crystallinity\",\"form\":\"power\",\"factors\":[\"stretch_ratio\"],\"coefficient_signs\":{\"p\":\">0\"}},
+      {\"response\":\"birefringence\",\"form\":\"linear\",\"factors\":[\"stretch_ratio\"],\"coefficient_signs\":[\"b1>0\"]}],
+      \"predictions\":[{\"response\":\"modulus\",\"direction\":\"up\",\"factor\":\"stretch_ratio\"}]},
     {\"id\":\"H2\",\"name\":\"thermal history dominates\",\"rationale\":\"热定型温度决定结晶完善度\",\"terms\":[
-      {\"response\":\"crystallinity\",\"form\":\"arrhenius\",\"factors\":[\"temperature_k\"]}]}
+      {\"response\":\"crystallinity\",\"form\":\"arrhenius\",\"factors\":[\"temperature_k\"]}],
+      \"predictions\":[{\"response\":\"modulus\",\"direction\":\"flat\",\"factor\":\"stretch_ratio\"}]}
   ]"
 }
 ```
 
+- 方向词只用 `up` / `down` / `flat`（也接受 `+` / `-`）：up 需 ρ ≥ +0.25，down 需 ρ ≤ −0.25，flat 需 |ρ| ≤ 0.25（阈值可用 directionMinRho / directionFlatMaxRho 覆写）。
+- `coefficient_signs` 合法写法：`{"b1": ">0"}`、`["b1>0"]`、`[{"coefficient":"b1","sign":">"}]`；裸 `["+"]` 会返回 `INVALID_HYPOTHESES`（必须带系数名）。线性单因子斜率系数名是 `b1`，截距是 `a`；power 形式是 `A`/`p`；exp_saturation 是 `a`/`k`。
+- 输出含 `directionChecks` 独立区块、`rankingPolicy`（方向判据已计入排名）与顶层 `warnings`（含每个 hypothesis 的警告），可直接引用。
+
 引擎会逐机理、逐响应做加权最小二乘拟合并输出：
 
 - `terms[]`：每个响应的 R²、调整 R²、RMSE、MAE、AICc、留一交叉验证 RMSE、拟合参数；
-- `predictions[]`：方向性检验（Spearman ρ 与预测方向是否一致）；
+- `predictions[]`：方向性检验（Spearman ρ 与预测方向是否一致，`normalizedDirection` 标明归一后的 up/down/flat）；
 - `explainsAll`：**该机理是否在所有 requiredResponses 上都达标且无方向矛盾**；
 - `ranking` / `survivors` / `eliminated`（淘汰原因逐条列出）；
 - `coverage`：哪些响应被哪些机理解释；
@@ -86,7 +91,7 @@ metadata:
 
 **判据纪律（默认阈值，改动必须在报告里说明理由）**：
 - 单响应 R² ≥ 0.8 且调整 R² ≥ 0.6；
-- 方向预测 |ρ| ≥ 0.25 且符号一致；
+- 方向预测 |ρ| ≥ 0.25 且符号一致（flat 为 |ρ| ≤ 阈值）；
 - 每个机理必须覆盖全部 `requiredResponses`（缺一个响应即判未解释）；
 - 参数符号约束（coefficient_signs）违反即淘汰；
 - 留一 RMSE 不得明显大于拟合 RMSE（否则视为过拟合，补数据或简化模型）。
@@ -117,8 +122,9 @@ metadata:
 | 局限与缺口 | 未覆盖响应、样本不足、需补实验清单、外推边界 |
 
 同时必须：
-- 用 `pm_evidence_record` 把筛选结果登记为证据（附 CSV 路径与拟合指标）；
+- 用 `pm_evidence_record` 把筛选结果登记为证据（附 CSV 路径与拟合指标；PI 也可直接登记，无需委派）；
 - 用 `pm_hypothesis_transition` 把存活机理迁移到 supported（附判别证据），淘汰的迁移 refuted/archived；
+  合法状态链：proposed→conditional→under_test→supported/refuted（或 →archived）；非法跳转会被拒并返回 `detail.legalPathToTarget`（按该链逐步调用）；
 - 用 `pm_gate_check(kind=hypothesis)` 过科研门控；
 - 机理结论必须带 evidenceIds，禁止无证据断言；模拟输出只能作为预测，不能替代测量证据。
 

@@ -31,10 +31,12 @@ function classifyIngestResult(result: unknown): { indexed: boolean; skip?: strin
   return { indexed: true }
 }
 
-/** Optional ingest metadata: tags land in `docs.tags`, kbRoot overrides the
- * active domain store (migration/compat escape hatch). */
+/** Optional ingest metadata: tags land in `docs.tags`, domain selects the
+ * domain store (default: active domain), kbRoot overrides the domain store
+ * (migration/compat escape hatch). */
 export interface KbIngestOptions {
   readonly tags?: readonly string[]
+  readonly domain?: string
   readonly kbRoot?: string
 }
 
@@ -56,6 +58,7 @@ export async function ingestKnowledgeBase(
   if (typeof run !== 'function') return { ok: false, skipped: 'kb_ingest has no runner' }
   const request: Record<string, unknown> = { paths: [filePath] }
   if (options.tags !== undefined && options.tags.length > 0) request.tags = [...options.tags]
+  if (options.domain !== undefined && options.domain !== '') request.domain = options.domain
   if (options.kbRoot !== undefined && options.kbRoot !== '') request.kb_root = options.kbRoot
   try {
     const result = await Reflect.apply(run, tool, [request, exec])

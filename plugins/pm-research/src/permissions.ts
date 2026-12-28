@@ -4,6 +4,7 @@
 export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'pm_project_create': Object.freeze(['polymer-scientist']),
   'pm_evidence_record': Object.freeze([
+    'polymer-scientist',
     'polymer-characterization',
     'polymer-modeler',
     'polymer-literature',
@@ -27,6 +28,14 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Obj
   ]),
   'pm_hypothesis_propose': Object.freeze(['polymer-scientist', 'polymer-physicist', 'polymer-modeler']),
   'pm_hypothesis_transition': Object.freeze(['polymer-scientist']),
+  'pm_hypothesis_query': Object.freeze([
+    'polymer-scientist',
+    'polymer-physicist',
+    'polymer-characterization',
+    'polymer-modeler',
+    'polymer-literature',
+    'polymer-reviewer',
+  ]),
   'pm_mechanism_import_seed': Object.freeze(['polymer-scientist']),
   'pm_mechanism_query': Object.freeze([
     'polymer-scientist',
@@ -94,6 +103,9 @@ export const TOOL_PERMISSIONS: Readonly<Record<string, readonly string[]>> = Obj
   'pm_saxs_analyze': Object.freeze(['polymer-characterization', 'polymer-scientist']),
   'pm_saxs_pro': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_dsc_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
+  'pm_isothermal_crystallization_analyze': Object.freeze([
+    'polymer-characterization', 'polymer-physicist', 'polymer-scientist',
+  ]),
   'pm_tga_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_dma_analyze': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-scientist']),
   'pm_arrhenius_fit': Object.freeze(['polymer-characterization', 'polymer-physicist', 'polymer-modeler', 'polymer-scientist']),

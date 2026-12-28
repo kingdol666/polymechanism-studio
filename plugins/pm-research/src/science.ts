@@ -37,6 +37,7 @@ export type ScienceTool =
   | 'viscoelastic'
   | 'chain_stats'
   | 'avrami'
+  | 'iso_crystallization'
   | 'flory'
   | 'tg_blend'
   | 'diffusion'

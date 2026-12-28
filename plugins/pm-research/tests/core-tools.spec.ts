@@ -136,4 +136,113 @@ describe('pm core tool contract', () => {
     expect(picked.map(item => item.id).sort()).toEqual([ids[0], ids[3]].sort())
     expect(new Set(picked.map(item => JSON.stringify(item.payload))).size).toBe(2)
   })
+
+  it('rejects unknown evidence IDs in propose, transition and gate checks', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pm-core-bad-ev-'))
+    roots.push(root)
+    const home = join(root, 'home')
+    const workspace = join(root, 'ws')
+    await mkdir(home, { recursive: true })
+    await mkdir(workspace, { recursive: true })
+    const engine = PmResearchEngine.open(home)
+    const tools = registerCore(engine)
+    const project = await engine.createProject({
+      title: '证据 ID 校验', question: 'q', domain: 'generic-polymer',
+    }, 'human:pi')
+    const ghost = 'EV-6-dead'
+
+    const propose = parse(await tools.get('pm_hypothesis_propose')!.execute({
+      projectId: project.id,
+      statement: '带有幻觉证据 ID 的假设',
+      competitors: [],
+      mechanismEdgeIds: [],
+      evidenceIds: [ghost],
+      preset: 'polymer-scientist',
+    }, execFor(workspace))) as { error?: { code?: string; message?: string } }
+    expect(propose.error?.code).toBe('INVALID_EVIDENCE_ID')
+    expect(propose.error?.message).toContain(ghost)
+
+    const hypothesis = await engine.proposeHypothesis(project.id, {
+      statement: '无证据假设', competitors: [], mechanismEdgeIds: [], evidenceIds: [],
+    }, 'preset:polymer-scientist')
+    const transition = parse(await tools.get('pm_hypothesis_transition')!.execute({
+      projectId: project.id,
+      hypothesisId: hypothesis.id,
+      to: 'conditional',
+      rationale: '进入 conditional',
+      evidenceIds: [ghost],
+      preset: 'polymer-scientist',
+    }, execFor(workspace))) as { error?: { code?: string; message?: string } }
+    expect(transition.error?.code).toBe('INVALID_EVIDENCE_ID')
+    expect(transition.error?.message).toContain(ghost)
+
+    const gate = parse(await tools.get('pm_gate_check')!.execute({
+      projectId: project.id,
+      kind: 'claim',
+      claim: 'x',
+      evidenceIds: [ghost],
+      preset: 'polymer-scientist',
+    }, execFor(workspace))) as { error?: { code?: string; message?: string } }
+    expect(gate.error?.code).toBe('INVALID_EVIDENCE_ID')
+    expect(gate.error?.message).toContain(ghost)
+  })
+
+  it('lists hypotheses with a status filter and counts via pm_hypothesis_query', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pm-core-hyp-query-'))
+    roots.push(root)
+    const home = join(root, 'home')
+    const workspace = join(root, 'ws')
+    await mkdir(home, { recursive: true })
+    await mkdir(workspace, { recursive: true })
+    const engine = PmResearchEngine.open(home)
+    const tools = registerCore(engine)
+    const project = await engine.createProject({ title: '假设查询', question: 'q', domain: 'generic-polymer' }, 'human:pi')
+    await engine.proposeHypothesis(project.id, { statement: '假设一', competitors: [], mechanismEdgeIds: [], evidenceIds: [] }, 'preset:polymer-scientist')
+    await engine.proposeHypothesis(project.id, { statement: '假设二', competitors: [], mechanismEdgeIds: [], evidenceIds: [] }, 'preset:polymer-scientist')
+    const query = tools.get('pm_hypothesis_query')!
+    const all = parse(await query.execute({ projectId: project.id, preset: 'polymer-scientist' }, execFor(workspace))) as {
+      ok: boolean; data?: { items: unknown[]; total: number; byStatus: Record<string, number> }
+    }
+    expect(all.ok).toBe(true)
+    expect(all.data?.total).toBe(2)
+    expect(all.data?.items).toHaveLength(2)
+    expect(all.data?.byStatus.proposed).toBe(2)
+    const filtered = parse(await query.execute({ projectId: project.id, status: 'supported', preset: 'polymer-scientist' }, execFor(workspace))) as {
+      ok: boolean; data?: { items: unknown[]; total: number }
+    }
+    expect(filtered.ok).toBe(true)
+    expect(filtered.data?.total).toBe(0)
+    const missing = parse(await query.execute({ projectId: 'PR-404-nope', preset: 'polymer-scientist' }, execFor(workspace))) as { error?: { code?: string } }
+    expect(missing.error?.code).toBe('NOT_FOUND')
+    const deniedExec = { agent: { session: { header: { cwd: workspace, agentPreset: 'nobody' } } }, signal: new AbortController().signal }
+    const denied = parse(await query.execute({ projectId: project.id }, deniedExec)) as { error?: { code?: string } }
+    expect(denied.error?.code).toBe('PERMISSION_DENIED')
+  })
+
+  it('pm_knowledge_query filters cards by projectId and domain', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pm-core-kq-'))
+    roots.push(root)
+    const home = join(root, 'home')
+    const workspace = join(root, 'ws')
+    await mkdir(home, { recursive: true })
+    await mkdir(workspace, { recursive: true })
+    const engine = PmResearchEngine.open(home)
+    const tools = registerCore(engine)
+    const query = tools.get('pm_knowledge_query')!
+    await engine.knowledge().propose({ scope: 'project', kind: 'fact', title: '项目卡', body: 'b1', projectId: 'PR-1-aaaa', domain: 'pla-phsq' }, 'test')
+    await engine.knowledge().propose({ scope: 'project', kind: 'fact', title: '他项目卡', body: 'b2', projectId: 'PR-2-bbbb', domain: 'pla-phsq' }, 'test')
+    await engine.knowledge().propose({ scope: 'project', kind: 'fact', title: '他域卡', body: 'b3', projectId: 'PR-1-aaaa', domain: 'pva' }, 'test')
+    const byProject = parse(await query.execute({ projectId: 'PR-1-aaaa', preset: 'polymer-scientist' }, execFor(workspace))) as {
+      ok: boolean; data?: { items: Array<{ title: string }>; total: number }
+    }
+    expect(byProject.ok).toBe(true)
+    expect(byProject.data?.total).toBe(2)
+    expect((byProject.data?.items ?? []).map(card => card.title).sort()).toEqual(['他域卡', '项目卡'].sort())
+    const byDomain = parse(await query.execute({ domain: 'pla-phsq', preset: 'polymer-reviewer' }, execFor(workspace))) as {
+      ok: boolean; data?: { items: Array<{ title: string }>; total: number }
+    }
+    expect(byDomain.ok).toBe(true)
+    expect(byDomain.data?.total).toBe(2)
+    expect((byDomain.data?.items ?? []).map(card => card.title).sort()).toEqual(['他项目卡', '项目卡'].sort())
+  })
 })

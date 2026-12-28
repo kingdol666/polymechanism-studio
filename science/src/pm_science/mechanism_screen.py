@@ -410,37 +410,76 @@ def _evaluate_term(term, columns, rows, options, warnings):
         "k": metrics["k"],
         "predictions": {},
     }
-    # Sign constraints on fitted coefficients. The documented shape is an
-    # object {coefficient: ">0"|"<0"}; tolerate list entries ("name>0",
-    # "name:>0") that callers send when guessing the schema, and fail with a
-    # readable error instead of AttributeError otherwise.
-    raw_signs = term.get("coefficient_signs") or {}
-    if isinstance(raw_signs, str):
-        try:
-            raw_signs = json.loads(raw_signs)
-        except ValueError:
-            raw_signs = {"": raw_signs}
+    # Sign constraints on fitted coefficients. Accepted shapes:
+    #   {"b1": ">0"}                              (recommended)
+    #   ["b1>0", "b2<0"]                          (list of "name>0"/"name<0")
+    #   [{"coefficient": "b1", "sign": ">"}]      (object list; "name" and
+    #                                              ">0"/"<0" also accepted)
+    # A bare "+"/"-" without a coefficient name is a caller error: raise
+    # INVALID_HYPOTHESES instead of silently ignoring the constraint.
+    raw_signs = term.get("coefficient_signs")
     signs: dict[str, str] = {}
-    if isinstance(raw_signs, dict):
-        signs = {str(name): str(rule) for name, rule in raw_signs.items()}
-    elif isinstance(raw_signs, (list, tuple)):
-        entry_pattern = re.compile(r"^(.+?)\s*[:=]?\s*(>0|<0)$")
-        for item in raw_signs:
-            entry = str(item).strip()
-            matched = entry_pattern.match(entry)
-            if matched is None:
-                warnings.append("coefficient_signs entry %r lacks a coefficient name; ignored" % entry)
+    if raw_signs is not None:
+        def _sign_rule(value: object) -> str | None:
+            text = str(value).strip().lower()
+            if text in (">0", ">", "+", "positive", "pos"):
+                return ">0"
+            if text in ("<0", "<", "-", "negative", "neg"):
+                return "<0"
+            return None
+
+        def _add_sign(name: object, rule: object) -> None:
+            key = str(name).strip()
+            parsed = _sign_rule(rule)
+            if key == "" or parsed is None:
+                raise ValueError(
+                    "INVALID_HYPOTHESES: coefficient_signs entry %r%s is invalid; use "
+                    '{"coef": ">0"}, ["coef>0"] or '
+                    '[{"coefficient": "coef", "sign": ">"}]'
+                    % (key, "" if parsed is not None else " (rule %r)" % (rule,)))
+            signs[key] = parsed
+
+        if isinstance(raw_signs, str):
+            try:
+                raw_signs = json.loads(raw_signs)
+            except ValueError:
+                raise ValueError(
+                    "INVALID_HYPOTHESES: coefficient_signs must be an object like "
+                    '{"coefficient": ">0"} or a list like ["coefficient>0"]')
+        if isinstance(raw_signs, dict):
+            if "coefficient" in raw_signs or "name" in raw_signs:
+                _add_sign(raw_signs.get("coefficient", raw_signs.get("name")),
+                          raw_signs.get("sign", raw_signs.get("rule")))
             else:
-                signs[matched.group(1).strip()] = matched.group(2)
-    elif raw_signs:
-        return {"response": response_name,
-                "error": 'coefficient_signs must be an object like {"coefficient": ">0"}'}
+                for name, rule in raw_signs.items():
+                    _add_sign(name, rule)
+        elif isinstance(raw_signs, (list, tuple)):
+            entry_pattern = re.compile(r"^(.+?)\s*[:=]?\s*(>0|<0|>|<)$")
+            for item in raw_signs:
+                if isinstance(item, dict):
+                    _add_sign(item.get("coefficient", item.get("name")),
+                              item.get("sign", item.get("rule")))
+                    continue
+                entry = str(item).strip()
+                matched = entry_pattern.match(entry)
+                if matched is None:
+                    raise ValueError(
+                        "INVALID_HYPOTHESES: coefficient_signs entry %r lacks a coefficient name; "
+                        'use {"coef": ">0"} or ["coef>0"] or '
+                        '[{"coefficient": "coef", "sign": ">"}]' % entry)
+                _add_sign(matched.group(1), matched.group(2))
+        else:
+            raise ValueError(
+                "INVALID_HYPOTHESES: coefficient_signs must be an object like "
+                '{"coefficient": ">0"} or a list like ["coefficient>0"]')
     violations = []
     params = result["params"]
     for name, rule in signs.items():
-        value = params.get(name)
-        if value is None:
+        if name not in params:
+            warnings.append("coefficient_signs names %r which is not a fitted coefficient (have: %s)"
+                            % (name, ", ".join(sorted(str(key) for key in params))))
             continue
+        value = params.get(name)
         if rule == ">0" and value <= 0:
             violations.append("coefficient %s should be >0 but is %.4g" % (name, value))
         if rule == "<0" and value >= 0:
@@ -459,46 +498,88 @@ def _evaluate_term(term, columns, rows, options, warnings):
     return result
 
 
+_POSITIVE_DIRECTIONS = {"+", "up", "increase", "increases", "positive", "higher"}
+_NEGATIVE_DIRECTIONS = {"-", "down", "decrease", "decreases", "negative", "lower"}
+_FLAT_DIRECTIONS = {"flat", "none", "0", "zero", "unchanged", "no"}
+
+
+def _normalize_direction(value: object) -> str | None:
+    """Map caller-facing direction vocabulary onto up / down / flat."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if text in _POSITIVE_DIRECTIONS:
+        return "up"
+    if text in _NEGATIVE_DIRECTIONS:
+        return "down"
+    if text in _FLAT_DIRECTIONS:
+        return "flat"
+    return None
+
+
 def _direction_checks(hypothesis, columns, rows, options, warnings):
     checks = []
     min_rho = float(options.get("directionMinRho", 0.25))
+    flat_max = float(options.get("directionFlatMaxRho", min_rho))
     for prediction in hypothesis.get("predictions") or []:
         if not isinstance(prediction, dict):
             continue
         response = str(prediction.get("response", ""))
-        direction = prediction.get("direction")
+        raw_direction = prediction.get("direction")
+        normalized = _normalize_direction(raw_direction)
         factor = str(prediction.get("factor", ""))
+        if normalized is None:
+            checks.append({
+                "response": response, "factor": factor, "direction": raw_direction,
+                "status": "invalid",
+                "detail": "unknown direction %r; use up/down/flat (or +/-)" % (raw_direction,),
+            })
+            warnings.append("%s: prediction %s has invalid direction %r; use up/down/flat"
+                            % (hypothesis.get("id", "?"), response, raw_direction))
+            continue
         if response not in columns:
-            checks.append({"response": response, "factor": factor, "direction": direction,
+            checks.append({"response": response, "factor": factor, "direction": raw_direction,
+                           "normalizedDirection": normalized,
                            "status": "missing", "detail": "response column missing"})
             continue
         if not factor:
             factor_names = [str(item) for item in hypothesis.get("terms", [{}])[0].get("factors", [])]
             factor = factor_names[0] if factor_names else ""
         if factor not in columns:
-            checks.append({"response": response, "factor": factor, "direction": direction,
+            checks.append({"response": response, "factor": factor, "direction": raw_direction,
+                           "normalizedDirection": normalized,
                            "status": "missing", "detail": "factor column missing"})
             continue
         rho = _spearman(_column(columns, rows, factor), _column(columns, rows, response))
         if rho is None:
-            checks.append({"response": response, "factor": factor, "direction": direction,
+            checks.append({"response": response, "factor": factor, "direction": raw_direction,
+                           "normalizedDirection": normalized,
                            "status": "undetermined", "rho": None,
                            "detail": "not enough numeric rows"})
             continue
-        expected_positive = direction == "+"
-        weak = abs(rho) < min_rho
-        matched = (rho > 0) == expected_positive and not weak
+        if normalized == "flat":
+            matched = abs(rho) <= flat_max
+            detail = ("no monotonic trend (matches flat)" if matched
+                      else "trend too strong for a flat prediction")
+        else:
+            expected_positive = normalized == "up"
+            weak = abs(rho) < min_rho
+            matched = (rho > 0) == expected_positive and not weak
+            detail = ("weak trend" if weak
+                      else ("direction matches" if matched else "direction contradicts"))
         checks.append({
             "response": response,
             "factor": factor,
-            "direction": direction,
+            "direction": raw_direction,
+            "normalizedDirection": normalized,
             "rho": rho,
             "status": "ok" if matched else "violated",
-            "detail": "weak trend" if weak else ("direction matches" if matched else "direction contradicts"),
+            "detail": detail,
         })
         if not matched:
-            warnings.append("%s predicts %s %s with %s but rho=%.2f"
-                            % (hypothesis.get("id", "?"), response, direction, factor, rho))
+            warnings.append("%s predicts %s %s (%s) with %s but rho=%.2f: %s"
+                            % (hypothesis.get("id", "?"), response, raw_direction,
+                               normalized, factor, rho, detail))
     return checks
 
 
@@ -522,6 +603,7 @@ def screen(payload):
         raise ValueError("mechanism_screen requires a non-empty hypotheses list")
     global_warnings = []
     results = []
+    direction_items = []
     for hypothesis in hypotheses:
         if not isinstance(hypothesis, dict):
             global_warnings.append("ignored non-object hypothesis entry")
@@ -541,6 +623,8 @@ def screen(payload):
                 continue
             term_results.append(_evaluate_term(term, columns, rows, options, warnings))
         directional = _direction_checks(hypothesis, columns, rows, options, warnings)
+        for check in directional:
+            direction_items.append({"hypothesisId": hypothesis_id, **check})
         usable = [term for term in term_results if "error" not in term]
         violations = []
         required = [str(name) for name in options.get("requiredResponses") or []]
@@ -555,9 +639,15 @@ def screen(payload):
                 violations.append("%s/%s: %s" % (term.get("response"), term.get("form"), sign))
         for check in directional:
             if check["status"] == "violated":
-                violations.append("prediction %s vs %s %s" % (check["response"], check["factor"], check["direction"]))
+                violations.append("prediction %s vs %s %s: %s"
+                                  % (check["response"], check["factor"], check["direction"],
+                                     check.get("detail", "direction violated")))
             elif check["status"] == "missing":
-                violations.append("prediction column missing: %s" % check["response"])
+                violations.append("prediction column missing: %s (%s)"
+                                  % (check["response"], check.get("detail", "")))
+            elif check["status"] == "invalid":
+                violations.append("prediction %s has invalid direction %r (use up/down/flat)"
+                                  % (check["response"], check.get("direction")))
         explains = bool(usable) and not violations
         scores = []
         weight_total = 0.0
@@ -585,6 +675,7 @@ def screen(payload):
             "weight": hypothesis.get("weight", 1.0),
             "terms": term_results,
             "predictions": directional,
+            "directionChecksApplied": True,
             "warnings": warnings,
             "violations": violations,
             "explainsAll": explains,
@@ -593,6 +684,8 @@ def screen(payload):
             "aiccSum": aicc_sum if usable else None,
             "totalParams": total_params,
         })
+        for warning in warnings:
+            global_warnings.append("%s: %s" % (hypothesis_id, warning))
     ranking = sorted(
         results,
         key=lambda item: (
@@ -623,10 +716,22 @@ def screen(payload):
         },
         "options": options,
         "ranking": [item["id"] for item in ranking],
+        "rankingPolicy": {
+            "directionChecksApplied": True,
+            "directionMinRho": float(options.get("directionMinRho", 0.25)),
+            "directionFlatMaxRho": float(options.get("directionFlatMaxRho", options.get("directionMinRho", 0.25))),
+            "note": "direction predictions use up/down/flat; flat passes when |rho| <= directionFlatMaxRho",
+        },
         "best": ranking[0]["id"] if ranking else None,
         "survivors": survivors,
         "eliminated": eliminated,
         "hypotheses": ranking,
+        "directionChecks": {
+            "usedInRanking": True,
+            "minRho": float(options.get("directionMinRho", 0.25)),
+            "flatMaxRho": float(options.get("directionFlatMaxRho", options.get("directionMinRho", 0.25))),
+            "items": direction_items,
+        },
         "coverage": coverage,
         "discriminators": discriminators,
         "nextExperiments": next_experiments,

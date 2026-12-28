@@ -78,7 +78,12 @@ function scoreDomain(question: string, tokens: Set<string>, domain: DomainConfig
 }
 
 function alternatives(scored: readonly Scored[]): DomainAlternative[] {
-  return scored.slice(0, 3).map(entry => ({ id: entry.domain.id, name: entry.domain.name, score: entry.score }))
+  return scored.slice(0, 5).map(entry => ({
+    id: entry.domain.id,
+    name: entry.domain.name,
+    score: entry.score,
+    priority: entry.domain.priority,
+  }))
 }
 
 /** Rank domains and return an explicit confirmation request when the top is weak or close. */
@@ -119,7 +124,9 @@ export function routeDomains(input: string, domains: readonly DomainConfig[]): D
   const tokens = tokenize(trimmed)
   const scored = domains
     .map(domain => scoreDomain(trimmed, tokens, domain))
-    .sort((left, right) => right.score - left.score || left.domain.id.localeCompare(right.domain.id))
+    .sort((left, right) => right.score - left.score
+      || right.domain.priority - left.domain.priority
+      || left.domain.id.localeCompare(right.domain.id))
   const top = scored[0]
   const second = scored[1]
   if (top === undefined) {
@@ -142,10 +149,13 @@ export function routeDomains(input: string, domains: readonly DomainConfig[]): D
   const secondScore = second?.score ?? 0
   const confidence = topScore <= 0 ? 0 : Math.round((topScore / (topScore + secondScore + 1)) * 100) / 100
   const needsConfirmation = topScore < 3 || topScore - secondScore < 1.5
+  // Ambiguity names every close contender (score > 0, top 3), not only the first two:
+  // an equally-scored newer domain must not stay hidden behind the tie-break order.
+  const contenders = scored.slice(0, 3).filter(entry => entry.score > 0).map(entry => `「${entry.domain.name}」`)
   const question = needsConfirmation
-    ? second === undefined || secondScore === 0
+    ? contenders.length <= 1
       ? `请确认领域：「${top.domain.name}」还是其他？`
-      : `这更像「${top.domain.name}」还是「${second.domain.name}」？`
+      : `这更像${contenders.join('、')}中的哪一个？`
     : undefined
   return {
     ok: true,

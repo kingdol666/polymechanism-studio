@@ -51,9 +51,10 @@ export interface DomainRouteResult {
   readonly question?: string
 }
 
-/** One alternative domain with its raw score. */
+/** One alternative domain with its raw score and priority. */
 export interface DomainAlternative {
   readonly id: string
   readonly name: string
   readonly score: number
+  readonly priority: number
 }

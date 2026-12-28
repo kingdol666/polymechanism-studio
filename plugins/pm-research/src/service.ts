@@ -327,7 +327,18 @@ export class PmResearchEngine {
     actor: string,
     additionalEvidenceIds?: readonly EntityId[],
     excludedCompetitors?: readonly string[],
-  ): Promise<{ legal: boolean; reason?: string; hypothesis?: Hypothesis }> {
+  ): Promise<{
+    legal: boolean
+    reason?: string
+    detail?: {
+      readonly kind: string
+      readonly from: Hypothesis['status']
+      readonly to: Hypothesis['status']
+      readonly allowed: readonly Hypothesis['status'][]
+      readonly legalPathToTarget: readonly Hypothesis['status'][] | null
+    }
+    hypothesis?: Hypothesis
+  }> {
     // Resolve the cited evidence from the ledger so callers cannot invent gate fields.
     const items = await this.hypothesisStore().list(projectId)
     const current = items.find(item => item.id === hypothesisId)
@@ -362,7 +373,17 @@ export class PmResearchEngine {
       const gate = evaluateGate({ kind: 'hypothesis', evidence: bound, competitors, conclusion: to })
       if (gate.verdict === 'block') {
         const failed = gate.checks.filter(check => !check.ok).map(check => check.detail).join('; ')
-        return { legal: false, reason: `scientific gate blocked the conclusion: ${failed}` }
+        return {
+          legal: false,
+          reason: `scientific gate blocked the conclusion: ${failed}`,
+          detail: {
+            kind: 'conclusion-gate',
+            from: current.status,
+            to,
+            allowed: current.status === 'under_test' ? ['supported', 'refuted', 'conditional', 'archived'] : [],
+            legalPathToTarget: null,
+          },
+        }
       }
     }
     return this.hypothesisStore().transition(projectId, hypothesisId, to, rationale, resolved, actor)

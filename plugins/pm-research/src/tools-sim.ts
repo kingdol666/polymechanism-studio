@@ -353,7 +353,7 @@ export function registerSimTools(ctx: Context, engine: PmResearchEngine, resolve
 
     scope.tools.register(defineTool({
       name: 'pm_sim_crystallization',
-      description: 'Avrami 结晶动力学拟合 X(t)=1−exp(−Ktⁿ)：n、K、半结晶时间，登记仿真证据（对照 WAXS 结晶度时序）',
+      description: 'Avrami 结晶动力学拟合 X(t)=1−exp(−Ktⁿ)：n、K、半结晶时间，登记仿真证据（对照 WAXS 结晶度时序）。输入 tidy CSV：时间列按秒（time_s），crystallinity 列 0–1；等温 DSC 的仪器 Integral(%)/conversion 列请优先用 pm_isothermal_crystallization_analyze（自动识别 Time/min + Integral 列并换算 t½/n/K/R²）',
       parameters: {
         projectId: { type: 'string', required: true },
         dataPath: { type: 'string', required: true },

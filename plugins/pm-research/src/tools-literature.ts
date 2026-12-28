@@ -180,10 +180,12 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
 
     scope.tools.register(defineTool({
       name: 'pm_literature_download',
-      description: '按 DOI 下载论文 PDF（机构 IP 合法访问，不绕过付费墙）：OA 链优先（arXiv → OpenAlex → Unpaywall → Crossref），落盘到 targetPath（workspace 围栏内，默认 literature/）并追加 literature-manifest.jsonl 台账；状态分类 DOWNLOADED / OA_LINK_ONLY / CAMPUS_REQUIRED / MANUAL_REQUIRED（附 DOI 直链，校园网内可浏览器直下）',
+      description: '按 DOI 下载论文 PDF（机构 IP 合法访问，不绕过付费墙）：OA 链优先（arXiv → OpenAlex → Unpaywall → Crossref），落盘到 targetPath（workspace 围栏内，默认 literature/）并追加 literature-manifest.jsonl 台账；状态分类 DOWNLOADED / OA_LINK_ONLY / CAMPUS_REQUIRED / MANUAL_REQUIRED（附 DOI 直链，校园网内可浏览器直下）。下载成功后自动调用 kb_ingest 入库；传 domain 与 tags 可在同一步完成“下载+入库+标签”，无需再单独 kb_ingest。',
       parameters: {
         doi: { type: 'string', required: true },
         targetPath: { type: 'string' },
+        domain: { type: 'string', description: '领域 id（透传给自动 kb_ingest；省略用 active domain）' },
+        tags: { type: 'array', items: { type: 'string' }, description: '入库标签（透传给自动 kb_ingest；可在 kb_search filters.tags 精确过滤）' },
         preset: { type: 'string' },
         actor: { type: 'string' },
       },
@@ -191,6 +193,8 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
       async execute(args: {
         doi: string
         targetPath?: string
+        domain?: string
+        tags?: string[]
         preset?: string
         actor?: string
       }, exec) {
@@ -206,7 +210,10 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
             targetDir: target,
           }, { signal: exec.signal })
           if (result.ok === false && !isStatusOutcome(result)) return toToolJson(dataFailure(result))
-          const kbIngest = await ingestKnowledgeBase(scope, exec, typeof result.path === 'string' ? result.path : '')
+          const kbIngest = await ingestKnowledgeBase(scope, exec, typeof result.path === 'string' ? result.path : '', {
+            ...(args.domain === undefined ? {} : { domain: args.domain }),
+            ...(args.tags === undefined ? {} : { tags: args.tags }),
+          })
           return toToolJson({ ok: true, data: { ...result, kbIngest } })
         } catch (cause) {
           return toToolJson(failure(cause))
@@ -226,6 +233,8 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
         profileDir: { type: 'string' },
         chromePath: { type: 'string' },
         timeoutMs: { type: 'integer' },
+        domain: { type: 'string', description: '领域 id（透传给自动 kb_ingest）' },
+        tags: { type: 'array', items: { type: 'string' }, description: '入库标签（透传给自动 kb_ingest）' },
         preset: { type: 'string' },
         actor: { type: 'string' },
       },
@@ -239,6 +248,8 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
         profileDir?: string
         chromePath?: string
         timeoutMs?: number
+        domain?: string
+        tags?: string[]
         preset?: string
         actor?: string
       }, exec) {
@@ -263,7 +274,10 @@ export function registerLiteratureTools(ctx: Context, resolvePreset?: PresetReso
             targetDir: target,
           }, { signal: exec.signal })
           if (result.ok === false && !isStatusOutcome(result)) return toToolJson(dataFailure(result))
-          const kbIngest = await ingestKnowledgeBase(scope, exec, typeof result.path === 'string' ? result.path : '')
+          const kbIngest = await ingestKnowledgeBase(scope, exec, typeof result.path === 'string' ? result.path : '', {
+            ...(args.domain === undefined ? {} : { domain: args.domain }),
+            ...(args.tags === undefined ? {} : { tags: args.tags }),
+          })
           return toToolJson({ ok: true, data: { ...result, kbIngest } })
         } catch (cause) {
           return toToolJson(failure(cause))

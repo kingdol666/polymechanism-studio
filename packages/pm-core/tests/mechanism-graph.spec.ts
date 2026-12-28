@@ -102,6 +102,22 @@ describe('mechanism graph', () => {
     await purgeMechanismGraph(join(dir, 'mechanism.json'))
   })
 
+  it('finds edges whose endpoints were never materialised as nodes (propose_edge → query)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'pm-graph-'))
+    const graph = MechanismGraph.open(join(dir, 'mechanism.json'))
+    await graph.addEdge({
+      projectId: 'PR-1-abcd', from: 'phSQ_content', to: 'crystallization_rate', relation: 'increases',
+      applicability: 'candidate', createdBy: 'agent',
+    })
+    const result = await graph.query(['phSQ_content'], 2, undefined)
+    expect(result.edges).toHaveLength(1)
+    expect(result.edges[0]?.to).toBe('crystallization_rate')
+    const directed = await graph.query(['phSQ_content'], 2, undefined, 'crystallization_rate')
+    expect(directed.paths).toHaveLength(1)
+    expect(directed.paths[0]?.edges).toHaveLength(1)
+    await purgeMechanismGraph(join(dir, 'mechanism.json'))
+  })
+
   it('finds and scores paths between two nodes', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'pm-graph-'))
     const graph = MechanismGraph.open(join(dir, 'mechanism.json'))

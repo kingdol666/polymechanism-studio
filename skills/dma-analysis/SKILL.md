@@ -17,8 +17,9 @@ metadata:
    - 导入器把 GPa/kPa/Pa 归一到 MPa，并在 `suggestedArgs` 里给出列名。
 2. `pm_dma_analyze` 参数：
    - `storageColumn` 必填；有 `tanDeltaColumn` 直接取 tanδ 峰，否则由 `lossColumn` 的 E″/E′ 导出；只有 E′ 时退化为对数斜率拐点（低置信，报告须标注）。
-   - `plateauRangeC` 显式给橡胶平台窗口；不给时默认 [Tg+20, min(Tg+60, 扫描终点)]。
-   - `densityKgM3` 给出时才计算 Mc。
+   - `plateauRangeC` 显式给橡胶平台窗口；不给时默认 [Tg+20, min(Tg+60, 扫描终点)]；平台统计默认忽略 E′ < max(E′)×1% 的流动塌陷点（`plateauMinFractionOfMax` 可调）。
+   - `duplicatePolicy`：默认 `none` 保留仪器多周期重复温度行（QC 始终在唯一温度轴上计算，不再误报 sampling FAIL）；可设 `mean|max|first`。返回 `quality.duplicateTemperatureRows`。
+   - `storageModulusAtReferenceC` 默认插值 25/40/60/80/100 °C；`densityKgM3` 给出时才计算 Mc。
 
 ## 判定纪律
 

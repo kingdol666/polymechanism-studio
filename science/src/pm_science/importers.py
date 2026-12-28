@@ -225,11 +225,14 @@ def _sniff_delimiter(text: str) -> str:
     return "," if scores[","] else "\t"
 
 
-def _header_and_rows(text: str, delimiter: str) -> tuple[list[str], list[list[float]]]:
+def _header_and_rows(text: str, delimiter: str) -> tuple[list[str], list[list[float]], list[dict[str, object]]]:
     lines = text.splitlines()
     header: list[str] | None = None
     rows: list[list[float]] = []
-    for line in lines:
+    anomalies: list[dict[str, object]] = []
+    skipped_non_numeric: list[dict[str, object]] = []
+    skipped_non_numeric_total = 0
+    for line_number, line in enumerate(lines, start=1):
         stripped = line.strip().lstrip("\ufeff")
         if not stripped or stripped == "$":
             continue
@@ -255,13 +258,41 @@ def _header_and_rows(text: str, delimiter: str) -> tuple[list[str], list[list[fl
             header = [f"col{index + 1}" for index in range(len(cells))]
         parsed = [_cell(cell, delimiter) for cell in cells]
         if sum(1 for value in parsed if value is not None) < 2:
+            skipped_non_numeric_total += 1
+            if len(skipped_non_numeric) < 8:
+                bad_columns = [index + 1 for index, value in enumerate(parsed)
+                               if value is None and cells[index].strip()]
+                skipped_non_numeric.append({
+                    "line": line_number,
+                    "badValueColumns": bad_columns,
+                    "sample": stripped[:160],
+                })
             continue
         rows.append(parsed)
     if header is None:
         raise ValueError("no tabular data found")
+    if skipped_non_numeric_total:
+        anomalies.append({
+            "kind": "nonNumericCells",
+            "count": skipped_non_numeric_total,
+            "detail": "rows with fewer than 2 numeric cells (e.g. corrupted Excel time strings like [h]:mm:ss) were dropped",
+            "examples": skipped_non_numeric,
+        })
     width = len(header)
-    clean = [row[:width] for row in rows if len(row) >= width]
-    return header, clean
+    clean: list[list[float]] = []
+    dropped_short = 0
+    for row in rows:
+        if len(row) >= width:
+            clean.append(row[:width])
+        else:
+            dropped_short += 1
+    if dropped_short:
+        anomalies.append({
+            "kind": "raggedRows",
+            "count": dropped_short,
+            "detail": "rows shorter than the header were dropped",
+        })
+    return header, clean, anomalies
 
 
 def _columns(header: list[str], rows: list[list[float]], picks: list[tuple[str, tuple[str, ...]]]) -> dict[str, int]:
@@ -293,27 +324,38 @@ def _modulus_scale(header: list[str], column: int) -> tuple[float, str | None]:
 
 
 def detect_format(path: Path, text: str) -> str:
-    """Best-effort vendor/format identification from the first lines."""
-    head = "\n".join(text.splitlines()[:12]).lower()
+    """Best-effort vendor/format identification from the leading lines."""
+    lines = text.splitlines()
+    # Netzsch files may carry 30+ lines of `#KEY:VALUE` preamble before the
+    # `##Temp./°C;...` header; scan far enough to find the real header.
+    head_lines = lines[:80]
+    head = "\n".join(head_lines).lower()
     # Zenodo/Mendeley re-exports quote every cell, so the structural `##`
     # marker may carry a leading quote; compare on the unquoted view.
     plain = head.replace('"', "")
-    has_hash_header = plain.lstrip().startswith("##")
+    hash_header = next((line.strip().strip('"') for line in lines[:160]
+                        if line.strip().strip('"').startswith("##")), "")
+    hash_lower = hash_header.lower()
+    has_hash_header = hash_header != ""
     has_mass = "mass" in plain or "weight" in plain
     # DMA before DSC: Proteus DMA exports share the `##` header shape with DSC.
     dma_columns = (
-        ("e'" in head or "e′" in head or "storage modulus" in head)
-        and ("tan" in head or "e''" in head or "e″" in head or "loss modulus" in head)
+        ("e'" in plain or "e′" in plain or "storage modulus" in plain)
+        and ("tan" in plain or "e''" in plain or "e″" in plain or "loss modulus" in plain)
     )
-    if dma_columns and ("temp" in head or "temperature" in head):
+    if dma_columns and ("temp" in plain or "temperature" in plain):
         return "netzsch_dma" if has_hash_header else "ta_dma"
     # TGA before DSC: `##`-style Netzsch TGA exports (Temp.; Time; Mass%; DTG)
     # share the `##Temp.` header shape with DSC and were misrouted to DSC,
     # which then picked the Time column as heat flow.
-    if has_hash_header and ("temp" in plain or "temperature" in plain) and has_mass:
-        return "tga_csv"
-    if has_hash_header and ("temp" in plain or "temperature" in plain):
+    if has_hash_header and ("temp" in hash_lower or "temperature" in hash_lower):
+        if "mass" in hash_lower or "weight" in hash_lower:
+            return "tga_csv"
+        if "integral" in hash_lower:
+            return "netzsch_dsc_iso"
         return "netzsch_dsc"
+    if "spherulite" in head and "radius" in head:
+        return "sgr_table"
     if "testxpert" in head or "wyd" in head or "siła" in head or "sila" in head or "kraft" in head:
         return "zwick_tensile"
     if "exo up" in head or "universal v" in head or "tzero" in head or ("heat flow" in head and "temperature" in head):
@@ -354,9 +396,18 @@ def _write_outputs(
 ) -> dict[str, object]:
     output_dir.mkdir(parents=True, exist_ok=True)
     tidy_path = output_dir / f"{name}_tidy.csv"
-    lines = [",".join(header)]
+    lines = [",".join(str(name) for name in header)]
+
+    def _format_cell(value: object) -> str:
+        if isinstance(value, str):
+            return value.replace(",", " ")
+        if isinstance(value, (int, float, np.integer, np.floating)):
+            number = float(value)
+            return f"{number:.10g}" if math.isfinite(number) else ""
+        return ""
+
     for row in table:
-        lines.append(",".join("" if not math.isfinite(float(v)) else f"{float(v):.10g}" for v in row))
+        lines.append(",".join(_format_cell(v) for v in row))
     tidy_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     sidecar = output_dir / f"{name}_import.json"
     provenance.update({
@@ -382,6 +433,7 @@ def import_instrument(
     gauge_length_mm: float | None = None,
     area_mm2: float | None = None,
     sample_mass_mg: float | None = None,
+    heating_rate_c_per_min: float | None = None,
     x_column: str | None = None,
     y_column: str | None = None,
     sheet_name: str | None = None,
@@ -391,11 +443,14 @@ def import_instrument(
 
     @param path - source export (read-only).
     @param output_dir - directory for ``<name>_tidy.csv`` and ``<name>_import.json``.
-    @param kind - auto | netzsch_dsc | ta_dsc | netzsch_dma | ta_dma | tga_csv |
-    zwick_tensile | instron_tensile | rheology_csv | ftir_csv | saxs_csv | generic_csv.
+    @param kind - auto | netzsch_dsc | netzsch_dsc_iso | ta_dsc | netzsch_dma |
+    ta_dma | tga_csv | sgr_table | zwick_tensile | instron_tensile |
+    rheology_csv | ftir_csv | saxs_csv | generic_csv.
     @param gauge_length_mm - tensile gauge length, required for force/displacement exports.
     @param area_mm2 - tensile cross-section, required for force exports.
     @param sample_mass_mg - recorded in provenance; DSC units are not converted.
+    @param heating_rate_c_per_min - TGA ramp rate; used to synthesize time/DTG
+    when a 2-column TGA export omits them (inferred from the filename if omitted).
     @param x_column / y_column - explicit header names (override aliases).
     @param sheet_name - .xlsx worksheet name (default: first sheet; the error
     lists every available sheet).
@@ -425,10 +480,56 @@ def import_instrument(
     fmt = detected if kind in ("auto", "") else kind
     if fmt == "auto":
         fmt = detected
-    header, rows = _header_and_rows(text, delimiter)
+    header, rows, parse_anomalies = _header_and_rows(text, delimiter)
     if not rows:
         raise ValueError("no numeric rows found")
     warnings: list[str] = []
+    anomalies: list[dict[str, object]] = list(parse_anomalies)
+    if encoding not in ("utf-8", "utf-8-sig", "xlsx"):
+        anomalies.append({
+            "kind": "nonUtf8Encoding",
+            "encoding": encoding,
+            "detail": "vendor export was not UTF-8; decoded with %s (e.g. °C bytes)" % encoding,
+        })
+    duplicate_headers: dict[str, int] = {}
+    for column_name in header:
+        key = _norm(column_name)
+        duplicate_headers[key] = duplicate_headers.get(key, 0) + 1
+    repeated = {key: count for key, count in duplicate_headers.items() if count > 1}
+    if repeated:
+        anomalies.append({
+            "kind": "duplicateColumnNames",
+            "columns": repeated,
+            "detail": "identical header names repeated; columns are preserved with _1.._N suffixes",
+        })
+    missing_cells: dict[str, int] = {}
+    for row in rows:
+        for column_index, value in enumerate(row):
+            if value is None and column_index < len(header):
+                missing_cells[header[column_index]] = missing_cells.get(header[column_index], 0) + 1
+    if missing_cells:
+        anomalies.append({
+            "kind": "missingCells",
+            "byColumn": missing_cells,
+            "detail": "empty or non-numeric cells were kept as missing (NaN) inside retained rows",
+        })
+    data_sample = "\n".join(line for line in text.splitlines()[:200] if not line.lstrip().startswith("#"))
+    decimal_style = "comma" if delimiter != "," and re.search(r"\d,\d", data_sample) else "point"
+    preamble_mass: float | None = None
+    mass_match = re.search(r"#\s*SAMPLE MASS\s*/mg\s*:\s*([0-9]+(?:[.,][0-9]+)?)",
+                           "\n".join(text.splitlines()[:120]), re.IGNORECASE)
+    if mass_match:
+        try:
+            preamble_mass = float(mass_match.group(1).replace(",", "."))
+        except ValueError:
+            preamble_mass = None
+    inferred_rate: float | None = None
+    rate_match = re.search(r"(\d+(?:[.,]\d+)?)\s*o\s*c\s*min", source.stem, re.IGNORECASE)
+    if rate_match:
+        try:
+            inferred_rate = float(rate_match.group(1).replace(",", "."))
+        except ValueError:
+            inferred_rate = None
     base = name or source.stem
     provenance: dict[str, object] = {
         "sourcePath": str(source.resolve()),
@@ -438,13 +539,17 @@ def import_instrument(
         "detectedFormat": detected,
         "encoding": encoding,
         "delimiter": {"\t": "tab", ";": "semicolon", ",": "comma"}.get(delimiter, delimiter),
+        "separator": {"\t": "tab", ";": "semicolon", ",": "comma"}.get(delimiter, delimiter),
+        "decimalStyle": decimal_style,
         "sourceHeader": header,
         **({} if excel_sheet is None else {
             "excel": {"sheet": excel_sheet, "sheets": excel_sheets},
         }),
+        **({} if preamble_mass is None else {"preamble": {"sampleMassMg": preamble_mass}}),
+        **({} if inferred_rate is None else {"filenameHeatingRateCPerMin": inferred_rate}),
     }
 
-    if fmt in ("netzsch_dsc", "ta_dsc"):
+    if fmt in ("netzsch_dsc", "ta_dsc", "netzsch_dsc_iso"):
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1
         else:
@@ -452,33 +557,130 @@ def import_instrument(
             x_index = mapping.get("x", -1)
         if x_index < 0:
             raise ValueError(f"temperature column not found; header: {header}")
+        time_index = -1
+        integral_index = -1
+        for index, name in enumerate(header):
+            if index == x_index:
+                continue
+            norm_name = _norm(name)
+            if time_index < 0 and re.search(r"\btime\b", norm_name):
+                time_index = index
+            elif integral_index < 0 and "integral" in norm_name:
+                integral_index = index
+        hf_indices = [
+            i for i, h in enumerate(header)
+            if i not in (x_index, time_index, integral_index)
+            and not _matches(h, ("sensit", "uv/mw", "temp", "time"))
+            and _matches(h, _HEAT_FLOW_ALIASES)
+        ]
         if y_column is not None:
             y_index = header.index(y_column) if y_column in header else -1
         else:
-            candidates = [i for i, h in enumerate(header) if i != x_index and _matches(h, _HEAT_FLOW_ALIASES)]
-            y_index = candidates[-1] if candidates else (1 if len(header) > 1 else -1)
+            y_index = hf_indices[-1] if hf_indices else (1 if len(header) > 1 else -1)
         if y_index < 0:
             raise ValueError(f"heat-flow column not found; header: {header}")
+        if y_index in (x_index, time_index, integral_index):
+            raise ValueError(f"heat-flow column resolves to a non-heat-flow column; header: {header}")
+        if y_index not in hf_indices:
+            hf_indices = sorted([*hf_indices, y_index])
         x = _numeric(rows, x_index)
-        y = _numeric(rows, y_index)
-        valid = np.isfinite(x) & np.isfinite(y)
-        table = np.column_stack([x[valid], y[valid]])
         unit = _dsc_unit(header, y_index)
-        tidy_header = ["temperature_C", f"heat_flow_{unit.replace('/', '_per_')}"]
-        provenance.update({
-            "mapping": {"temperatureColumn": header[x_index], "heatFlowColumn": header[y_index]},
-            "units": {"temperature": "°C", "heatFlow": unit},
-            "suggestedArgs": {
-                "temperatureColumn": tidy_header[0],
-                "heatFlowColumn": tidy_header[1],
-                "heatFlowUnit": unit,
-                **({} if sample_mass_mg is None else {"sampleMassMg": sample_mass_mg}),
-            },
-        })
-        if fmt == "netzsch_dsc" and y_index != len(header) - 1:
+        hf_unit_name = unit.replace("/", "_per_")
+        is_iso = fmt == "netzsch_dsc_iso" or integral_index >= 0
+
+        tidy_header = ["temperature_C"]
+        column_arrays = [x]
+        suggested_args: dict[str, object] = {
+            "temperatureColumn": "temperature_C",
+            "heatFlowUnit": unit,
+        }
+        mapping: dict[str, object] = {
+            "temperatureColumn": header[x_index],
+        }
+        units: dict[str, object] = {"temperature": "°C", "heatFlow": unit}
+
+        if time_index >= 0:
+            time_array = _numeric(rows, time_index)
+            time_header_norm = _norm(header[time_index])
+            time_unit = "min" if "min" in time_header_norm else (
+                "s" if re.search(r"(^|[/\s_])s($|[/\s_])", time_header_norm) or "sec" in time_header_norm else "min")
+            time_tidy = f"time_{time_unit}"
+            tidy_header.append(time_tidy)
+            column_arrays.append(time_array)
+            mapping["timeColumn"] = header[time_index]
+            units["time"] = time_unit
+            suggested_args.update({"timeColumn": time_tidy, "timeUnit": time_unit})
+
+        hf_columns: list[tuple[str, np.ndarray]] = []
+        for position, column_index in enumerate(hf_indices):
+            array = _numeric(rows, column_index)
+            if len(hf_indices) == 1:
+                tidy_name = f"heat_flow_{hf_unit_name}"
+            else:
+                tidy_name = f"heat_flow_{hf_unit_name}_{position + 1}"
+            hf_columns.append((tidy_name, array))
+            tidy_header.append(tidy_name)
+            column_arrays.append(array)
+            mapping[f"heatFlowColumn{position + 1}" if len(hf_indices) > 1 else "heatFlowColumn"] = header[column_index]
+            if column_index == y_index:
+                suggested_args["heatFlowColumn"] = tidy_name
+        if len(hf_columns) > 1:
+            suggested_args["allHeatFlowColumns"] = [name for name, _array in hf_columns]
+            warnings.append(
+                "检测到 %d 个同名热流列，已全部保留为 %s；suggestedArgs.heatFlowColumn 默认取最后一个（通常二次升温），"
+                "可按需改用 allHeatFlowColumns 中的其他列。"
+                % (len(hf_columns), ", ".join(name for name, _array in hf_columns)))
+        elif fmt == "netzsch_dsc" and y_index != len(header) - 1 and not is_iso:
             warnings.append(
                 "检测到多段扫描；选择的是 %s。通常第二段升温用于消除热历史。" % header[y_index])
-        qc = qc_series("dsc", x[valid], y[valid])
+
+        if integral_index >= 0:
+            integral_array = _numeric(rows, integral_index)
+            integral_header = header[integral_index]
+            integral_is_pct = "%" in integral_header or "pct" in integral_header.lower()
+            integral_tidy = "integral_pct" if integral_is_pct else "integral"
+            tidy_header.append(integral_tidy)
+            column_arrays.append(integral_array)
+            mapping["integralColumn"] = integral_header
+            units["integral"] = "%" if integral_is_pct else "as-exported"
+            source_header_original = integral_header.strip()
+            suggested_args["conversionColumn"] = integral_tidy
+            suggested_args["integralHeader"] = source_header_original
+            if time_index >= 0:
+                suggested_args["isothermalCrystallization"] = {
+                    "timeColumn": suggested_args.get("timeColumn"),
+                    "conversionColumn": integral_tidy,
+                    "timeUnit": suggested_args.get("timeUnit", "min"),
+                }
+
+        valid = np.isfinite(x)
+        hf_finite = np.zeros_like(valid)
+        for _name, array in hf_columns:
+            hf_finite |= np.isfinite(array)
+        valid &= hf_finite
+        if not np.any(valid):
+            raise ValueError("no finite temperature/heat-flow row found")
+        table = np.column_stack([column[valid] for column in column_arrays])
+        primary_array = next(array for name, array in hf_columns if name == suggested_args.get("heatFlowColumn"))
+        sample_mass_suggested = sample_mass_mg if sample_mass_mg is not None else preamble_mass
+        if sample_mass_suggested is not None:
+            suggested_args["sampleMassMg"] = float(sample_mass_suggested)
+        provenance.update({
+            "mapping": mapping,
+            "units": units,
+            "suggestedArgs": suggested_args,
+            **({} if integral_index < 0 else {
+                "integral": {
+                    "sourceHeader": header[integral_index],
+                    "windowNote": header[integral_index],
+                },
+            }),
+        })
+        if is_iso and time_index >= 0:
+            time_array = column_arrays[1]
+            qc = qc_series("dsc_iso", time_array[valid], primary_array[valid])
+        else:
+            qc = qc_series("dsc", x[valid], primary_array[valid])
     elif fmt in ("netzsch_dma", "ta_dma"):
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1
@@ -545,7 +747,10 @@ def import_instrument(
         })
         if tan is None and loss is None:
             warnings.append("导出既无 E'' 也无 tanδ：pm_dma_analyze 只能用 E′ 拐点估计 Tg，误差大")
-        qc = qc_series("dma", x[valid], storage[valid])
+        dma_axis, dma_inverse = np.unique(x[valid], return_inverse=True)
+        dma_counts = np.bincount(dma_inverse, minlength=dma_axis.size).astype(float)
+        dma_storage = np.bincount(dma_inverse, weights=storage[valid], minlength=dma_axis.size) / dma_counts
+        qc = qc_series("dma", dma_axis, dma_storage)
     elif fmt == "tga_csv":
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1
@@ -557,22 +762,139 @@ def import_instrument(
             y_index = _columns(header, rows, [("y", _MASS_ALIASES)]).get("y", -1)
         if x_index < 0 or y_index < 0:
             raise ValueError(f"temperature/mass columns not found; header: {header}")
+        time_index = next((i for i, h in enumerate(header)
+                           if i not in (x_index, y_index) and "time" in _norm(h)), -1)
+        dtg_index = next((i for i, h in enumerate(header)
+                          if i not in (x_index, y_index, time_index) and "dtg" in _norm(h)), -1)
         x = _numeric(rows, x_index)
         y = _numeric(rows, y_index)
-        valid = np.isfinite(x) & np.isfinite(y)
-        table = np.column_stack([x[valid], y[valid]])
         mass_unit = "mg" if "mg" in _norm(header[y_index]) else "percent"
-        tidy_header = ["temperature_C", "mass_mg" if mass_unit == "mg" else "mass_percent"]
+        mass_name = "mass_mg" if mass_unit == "mg" else "mass_percent"
+        rate = heating_rate_c_per_min if heating_rate_c_per_min is not None else inferred_rate
+        tidy_header = ["temperature_C", mass_name]
+        column_arrays: list[np.ndarray] = [x, y]
+        suggested_args: dict[str, object] = {
+            "temperatureColumn": "temperature_C",
+            "massColumn": mass_name,
+            "massUnit": mass_unit,
+        }
+        mapping: dict[str, object] = {
+            "temperatureColumn": header[x_index],
+            "massColumn": header[y_index],
+        }
+        derived_columns: list[dict[str, object]] = []
+        if time_index >= 0:
+            time_array = _numeric(rows, time_index)
+            time_header_norm = _norm(header[time_index])
+            time_unit = "min" if "min" in time_header_norm else (
+                "s" if "sec" in time_header_norm or re.search(r"(^|[/\s_])s($|[/\s_])", time_header_norm) else "min")
+            time_tidy = f"time_{time_unit}"
+            tidy_header.append(time_tidy)
+            column_arrays.append(time_array)
+            mapping["timeColumn"] = header[time_index]
+            suggested_args.update({"timeColumn": time_tidy, "timeUnit": time_unit})
+        if dtg_index >= 0:
+            dtg_array = _numeric(rows, dtg_index)
+            dtg_header_norm = _norm(header[dtg_index])
+            dtg_is_min = "min" in dtg_header_norm or "%/min" in dtg_header_norm or "°c" not in dtg_header_norm
+            if dtg_is_min:
+                dtg_name = "dtg_percent_per_min" if mass_unit == "percent" else "dtg_mg_per_min"
+            else:
+                dtg_name = "dtg_percent_per_c" if mass_unit == "percent" else "dtg_mg_per_c"
+            tidy_header.append(dtg_name)
+            column_arrays.append(dtg_array)
+            mapping["dtgColumn"] = header[dtg_index]
+            suggested_args["dtgColumn"] = dtg_name
+        if time_index < 0 and rate is not None and rate > 0:
+            time_derived = (x - x[0]) / float(rate)
+            tidy_header.append("time_min")
+            column_arrays.append(time_derived)
+            derived_columns.append({
+                "name": "time_min",
+                "method": "(temperature_C - T0) / heatingRateCPerMin",
+                "heatingRateCPerMin": float(rate),
+            })
+            mapping["timeColumn"] = "(derived) time_min"
+            suggested_args.update({"timeColumn": "time_min", "timeUnit": "min"})
+            if dtg_index < 0:
+                dtg_derived = np.gradient(y, time_derived)
+                dtg_name = "dtg_percent_per_min" if mass_unit == "percent" else "dtg_mg_per_min"
+                tidy_header.append(dtg_name)
+                column_arrays.append(dtg_derived)
+                derived_columns.append({
+                    "name": dtg_name,
+                    "method": "np.gradient(mass, time_min): numerical derivative of the exported mass column",
+                })
+                mapping["dtgColumn"] = "(derived) " + dtg_name
+                suggested_args["dtgColumn"] = dtg_name
+            warnings.append(
+                "TGA export lacks Time/DTG; derived %s using heatingRateCPerMin=%g "
+                "(numerical DTG is noisier than an instrument DTG column)."
+                % ("time_min and numerical DTG" if dtg_index < 0 else "time_min", float(rate)))
+        elif time_index < 0:
+            warnings.append(
+                "TGA export has no Time column and heatingRateCPerMin was neither provided nor inferred "
+                "from the filename; time/DTG were not synthesized.")
+        if rate is not None:
+            suggested_args["heatingRateCPerMin"] = float(rate)
+        valid = np.isfinite(x) & np.isfinite(y)
+        table = np.column_stack([column[valid] for column in column_arrays])
         provenance.update({
-            "mapping": {"temperatureColumn": header[x_index], "massColumn": header[y_index]},
-            "units": {"temperature": "°C", "mass": mass_unit},
-            "suggestedArgs": {
-                "temperatureColumn": tidy_header[0],
-                "massColumn": tidy_header[1],
-                "massUnit": mass_unit,
+            "mapping": mapping,
+            "units": {
+                "temperature": "°C",
+                "mass": mass_unit,
+                **({} if time_index < 0 and not (rate and rate > 0) else {"time": "min"}),
+                **({} if dtg_index >= 0 or (rate and rate > 0 and time_index < 0) else {}),
             },
+            "derivedColumns": derived_columns,
+            "suggestedArgs": suggested_args,
         })
         qc = qc_series("tga", x[valid], y[valid])
+    elif fmt == "sgr_table":
+        if x_column is not None:
+            time_index = header.index(x_column) if x_column in header else -1
+        else:
+            time_index = next((i for i, h in enumerate(header) if "time" in _norm(h)), 0)
+        if y_column is not None:
+            radius_index = header.index(y_column) if y_column in header else -1
+        else:
+            radius_index = next((i for i, h in enumerate(header) if "radius" in _norm(h)), 1)
+        if time_index < 0 or radius_index < 0:
+            raise ValueError(f"time/radius columns not found; header: {header}")
+        time_array = _numeric(rows, time_index)
+        radius_array = _numeric(rows, radius_index)
+        stem = source.stem
+        sample_match = re.match(r"^SGR[_-](.+?)(?:[_-]\d+(?:\.\d+)?oC)?$", stem, re.IGNORECASE)
+        sample_label = sample_match.group(1) if sample_match else stem
+        temp_match = re.search(r"(\d+(?:\.\d+)?)oC", stem, re.IGNORECASE)
+        condition = f"{temp_match.group(1)}C" if temp_match else None
+        sample_array = np.array([sample_label] * len(rows), dtype=object)
+        valid = np.isfinite(time_array) & np.isfinite(radius_array)
+        table = np.column_stack([
+            np.array([sample_label] * int(valid.sum()), dtype=object),
+            time_array[valid],
+            radius_array[valid],
+        ])
+        tidy_header = ["sample", "time_min", "radius_um"]
+        provenance.update({
+            "mapping": {
+                "sampleColumn": "(derived from filename)",
+                "timeColumn": header[time_index],
+                "radiusColumn": header[radius_index],
+            },
+            "units": {"time": "min", "radius": "µm"},
+            "sample": sample_label,
+            **({} if condition is None else {"condition": condition}),
+            "suggestedArgs": {
+                "sampleColumn": "sample",
+                "timeColumn": "time_min",
+                "radiusColumn": "radius_um",
+                "timeUnit": "min",
+                "reference": "PLA",
+            },
+        })
+        qc = qc_series("sgr_table", time_array[valid], radius_array[valid])
     elif fmt in ("zwick_tensile", "instron_tensile"):
         if x_column is not None:
             x_index = header.index(x_column) if x_column in header else -1
@@ -699,6 +1021,8 @@ def import_instrument(
                            x[valid], y[valid])
 
     provenance["warnings"] = warnings
+    provenance["anomalies"] = anomalies
+    provenance["columns"] = {"source": header, "tidy": tidy_header}
     provenance["qc"] = qc
     written = _write_outputs(source, Path(output_dir), base, tidy_header, table, provenance)
     return {
@@ -707,5 +1031,6 @@ def import_instrument(
         **written,
         "qc": qc,
         "warnings": warnings,
+        "anomalies": anomalies,
         "provenance": provenance,
     }

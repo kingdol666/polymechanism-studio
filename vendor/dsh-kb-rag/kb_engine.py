@@ -1236,6 +1236,14 @@ def _filename_author(stem):
 
 
 def extract_meta(path, text, pdf_meta=None):
+    # Approved RSI knowledge cards (files named KC-* or text beginning with 知识卡)
+    # are notes, not papers: never inherit a DOI/year/journal from a paper DOI the
+    # card body happens to quote.
+    card_name = str(getattr(path, "name", ""))
+    if card_name.startswith("KC-") or text.lstrip().startswith("知识卡 "):
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        card_title = lines[1] if len(lines) > 1 else (lines[0] if lines else None)
+        return card_title, None, None, None, None
     title = authors = journal = doi = None
     year = None
     page1 = ""

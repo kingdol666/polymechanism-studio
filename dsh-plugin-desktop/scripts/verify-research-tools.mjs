@@ -34,7 +34,7 @@ const VENDOR_ROOT = fileURLToPath(new URL('../../vendor/', import.meta.url))
 const vendorSpec = entry => `file:${join(VENDOR_ROOT, entry).replace(/\\/g, '/')}`
 const LITERATURE_BUNDLES = Object.freeze({
   'dsh-zotero-skill': '0.5.5',
-  'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz'),
+  'dsh-kb-rag': vendorSpec('dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz'),
   'dsh-lit-library': '0.2.1',
   'dsh-cognition-engine': vendorSpec('dsh-cognition-engine/dsh-cognition-engine-0.14.0-pm5.tgz'),
 })
@@ -48,6 +48,7 @@ const PM_REGRESSION_TOOLS = Object.freeze([
   'pm_literature_read', 'pm_literature_extract',
   'pm_literature_search', 'pm_literature_screen', 'pm_literature_download',
   'pm_mechanism_screen',
+  'pm_hypothesis_query',
   'pm_dsc_analyze', 'pm_tensile_analyze', 'pm_rheology_analyze', 'pm_saxs_pro',
   'pm_import_instrument', 'pm_data_qc', 'pm_fastpath',
 ])

@@ -113,15 +113,32 @@ function asFactors(value: unknown): DesignFactor[] {
   })
 }
 
+const RESPONSE_EXAMPLE = '{"name":"Xc","unit":"%","effectSize":2,"sigma":0.3}'
+const RESPONSE_REQUIRED = 'required response fields: name (string), effectSize>0 (smallest effect worth detecting, in response units), sigma>0 (measurement SD, same units); example: ' + RESPONSE_EXAMPLE
+
 function asResponse(value: unknown): DesignResponse {
   const item = value as Record<string, unknown> | undefined
-  if (item === undefined) throw new Error('response is required')
+  if (item === undefined) throw new Error(`response is required; ${RESPONSE_REQUIRED}`)
   const name = String(item.name ?? '').trim()
-  const effectSize = Number(item.effectSize)
-  const sigma = Number(item.sigma)
-  if (name === '') throw new Error('response.name is required')
-  if (!Number.isFinite(effectSize) || effectSize <= 0) throw new Error('response.effectSize must be > 0')
-  if (!Number.isFinite(sigma) || sigma <= 0) throw new Error('response.sigma must be > 0')
+  const effectRaw = item.effectSize ?? item.effect_size ?? item.delta ?? item.target_effect
+  const effectSize = Number(effectRaw)
+  const sigmaRaw = item.sigma ?? item.sigma_assumed ?? item.sigmaAssumed ?? item.sd
+  let sigma = Number(sigmaRaw)
+  if (!Number.isFinite(sigma) || sigma <= 0) {
+    // Tolerate the relative-sigma spelling used by some callers:
+    // {effectSize: 2, sigma_assumed_relative: 0.15} -> sigma = 0.3.
+    const relative = Number(item.sigma_assumed_relative ?? item.sigmaRelative ?? item.relativeSigma)
+    if (Number.isFinite(relative) && relative > 0 && Number.isFinite(effectSize) && effectSize > 0) {
+      sigma = relative * effectSize
+    }
+  }
+  if (name === '') throw new Error(`response.name is required; ${RESPONSE_REQUIRED}`)
+  if (!Number.isFinite(effectSize) || effectSize <= 0) {
+    throw new Error(`response.effectSize must be > 0 (got ${JSON.stringify(effectRaw)}); ${RESPONSE_REQUIRED}`)
+  }
+  if (!Number.isFinite(sigma) || sigma <= 0) {
+    throw new Error(`response.sigma must be > 0 (got ${JSON.stringify(sigmaRaw)}); ${RESPONSE_REQUIRED}`)
+  }
   return {
     name,
     effectSize,
@@ -139,10 +156,26 @@ export function registerDesignTools(ctx: Context, resolvePreset?: PresetResolver
   ctx.inject(['tools'], (scope) => {
     scope.tools.register(defineTool({
       name: 'pm_experiment_plan',
-      description: '结构化实验设计：全因子矩阵、功效/每组样本量、随机化与 block；返回可执行计划（不代替真实实验）',
+      description: [
+        '结构化实验设计：全因子矩阵、功效/每组样本量、随机化与 block；返回可执行计划（不代替真实实验）。',
+        'response 必填数值字段：name（字符串）、effectSize>0（最小可检测效应，响应单位）、sigma>0（测量标准差，同单位）；',
+        '样本量公式 n=ceil(2*(z_{1-α/2}+z_power)^2/(effectSize/sigma)^2)，示例 response={"name":"Xc","unit":"%","effectSize":2,"sigma":0.3}。',
+        '兼容同义字段：sigma_assumed → sigma；同时给 effectSize 与 sigma_assumed_relative 时 sigma=effectSize*relative。',
+      ].join('\n'),
       parameters: {
         factors: { type: 'array', required: true, items: { type: 'object', additionalProperties: true } },
-        response: { type: 'object', required: true, additionalProperties: true },
+        response: {
+          type: 'object',
+          required: true,
+          additionalProperties: true,
+          description: '响应定义：{name: string 必填, effectSize: number>0 必填, sigma: number>0 必填, unit?: string}；例如 {"name":"Xc","unit":"%","effectSize":2,"sigma":0.3}',
+          properties: {
+            name: { type: 'string', description: '响应名（如 Xc、t½、Tg）' },
+            unit: { type: 'string' },
+            effectSize: { type: 'number', description: '最小可检测效应（>0，响应单位）' },
+            sigma: { type: 'number', description: '测量标准差（>0，响应单位）' },
+          },
+        },
         alpha: { type: 'number' },
         power: { type: 'number' },
         replicates: { type: 'integer' },
@@ -221,7 +254,16 @@ export function registerDesignTools(ctx: Context, resolvePreset?: PresetResolver
             },
           })
         } catch (cause) {
-          return toToolJson({ ok: false, error: { code: 'INVALID_ARGUMENT', message: cause instanceof Error ? cause.message : String(cause) } })
+          const message = cause instanceof Error ? cause.message : String(cause)
+          return toToolJson({
+            ok: false,
+            error: {
+              code: 'INVALID_ARGUMENT',
+              message,
+              hint: RESPONSE_REQUIRED,
+              example: { name: 'Xc', unit: '%', effectSize: 2, sigma: 0.3 },
+            },
+          })
         }
       },
     }))

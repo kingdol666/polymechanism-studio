@@ -12,8 +12,9 @@ metadata:
 ## TGA
 
 - 输入：温度 (°C) + 质量（% 或 mg）；必须确认 `massUnit` 与升温速率。
-- `pm_tga_analyze` 返回：`onsetC`（总失重 5% 交点）、`tdC`（DTG 峰）、`residuePercent`、`massLossPercent`、分步失重表、QC。
-- 报告：注明气氛（N2/air）、升温速率、样品质量；多步失重时不要只报一个 Td，列 steps。
+- `pm_tga_analyze` 返回：`onsetC`（总失重 5% 交点）、`tdC`（DTG 峰）、`dtgPercentPerMin`/`dtgPercentPerC`、`residuePercent`、`massLossPercent`、分步失重表、`dtgUnitCrossCheck`、QC。
+- **时间单位**：`timeUnit` 省略时自动推断（列名 `Time/min`→min；否则用时间跨度 vs (Tmax−Tmin)/升温速率：≈1 为 min，≈60 为 s）；推断结果写入 `conditions.timeUnitSource/timeUnitInferred`。若传 `dtgColumn`（如导入器给的 `dtg_percent_per_min`），会与数值微分做交叉校验；比值≈60 → `status=suspected_time_unit_60x` + warning，必须修正 timeUnit 后重算。
+- 报告：注明气氛（N2/air）、升温速率、样品质量；多步失重时不要只报一个 Td，列 steps；2 列 TGA 的合成 time/DTG 来自 `derivedColumns`，报告须注明是数值微分而非仪器 DTG。
 - 陷阱：浮力/气流造成表观增重；质量单位 mg 必须给初值；onsetFraction 改变会移动 onset，报告里写明。
 
 ## DMA

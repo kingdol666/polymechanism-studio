@@ -72,6 +72,11 @@ EGRESS_HOST_ALLOWLIST = frozenset({
     "urn.kb.se",
     "hdl.handle.net",
     "doaj.org",
+    # Universitat Politècnica de Catalunya repository: green-OA copy of the
+    # PLA/phSQ J. Mater. Sci. 2024 paper (DOI 10.1007/s10853-024-10328-w) that
+    # OpenAlex lists under locations; the publisher PDF redirects to an SSO
+    # host and cannot be fetched anonymously.
+    "upcommons.upc.edu",
 })
 
 ANTI_BOT_MARKS = (

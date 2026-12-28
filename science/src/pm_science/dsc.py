@@ -76,6 +76,8 @@ def _gaussian_peak(
     min_fraction: float = 0.03,
     noise: float = 0.0,
     max_span_c: float | None = None,
+    lo_index: int = 0,
+    hi_index: int | None = None,
 ) -> dict[str, float] | None:
     """Integrate one peak above the local chord baseline.
 
@@ -85,20 +87,26 @@ def _gaussian_peak(
     long tails that only drop below 3 % well after the physically meaningful
     event, so the caller lowers ``min_fraction`` there. The noise floor (MAD
     of the residual derivative) stops a low fraction from walking into the
-    baseline, and ``max_span_c`` caps pathological scans.
+    baseline, and ``max_span_c`` caps pathological scans. ``lo_index`` and
+    ``hi_index`` clamp the integration to an explicit temperature window so a
+    baseline valley outside the window cannot leak into the peak area.
     """
     n = y.size
+    last = n - 1 if hi_index is None else max(0, min(n - 1, int(hi_index)))
+    first = max(0, min(last, int(lo_index)))
+    if index < first or index > last:
+        return None
     height = float(y[index])
     if height <= 0:
         return None
     threshold = max(min_fraction * height, noise)
     left = index
-    while left > 0 and y[left] > threshold:
+    while left > first and y[left] > threshold:
         left -= 1
         if max_span_c is not None and x[index] - x[left] > max_span_c:
             break
     right = index
-    while right < n - 1 and y[right] > threshold:
+    while right < last and y[right] > threshold:
         right += 1
         if max_span_c is not None and x[right] - x[index] > max_span_c:
             break
@@ -208,6 +216,9 @@ def dsc_analyze(
     tg_range_c: tuple[float, float] | None = None,
     heat_flow_unit: str = "mW",
     transition_gate: dict[str, float] | None = None,
+    melting_window_c: tuple[float, float] | None = None,
+    cold_crystallization_window_c: tuple[float, float] | None = None,
+    baseline_mode: str = "robust_quadratic",
 ) -> dict[str, object]:
     """Analyse one DSC heating scan.
 
@@ -224,17 +235,34 @@ def dsc_analyze(
     multiplied by sample_mass_mg so the enthalpy conversion is unchanged.
     @param transition_gate - optional overrides for TRANSITION_GATES (dataset
     rollback knob: relax Tg amplitude/width or cold-melting separation).
-    @returns transitions, melting enthalpy, crystallinity and quality flags.
+    @param melting_window_c - optional explicit [low, high] °C window for the
+    melting peak search/integration; default is the full scan.
+    @param cold_crystallization_window_c - optional explicit [low, high] °C
+    window for the cold-crystallization peak search/integration.
+    @param baseline_mode - robust_quadratic (default) or linear/robust_linear.
+    @returns transitions, melting enthalpy, crystallinity, windows/baseline
+    used, baseline sensitivity and quality flags.
     """
     gates = dict(TRANSITION_GATES)
     if transition_gate is not None:
         for key, value in transition_gate.items():
             if key in gates and isinstance(value, (int, float)) and np.isfinite(value):
                 gates[key] = float(value)
+    baseline_key = str(baseline_mode).strip().lower()
+    if baseline_key in ("linear", "robust_linear"):
+        baseline_degree = 1
+    elif baseline_key in ("robust_quadratic", "quadratic", "robust"):
+        baseline_degree = 2
+    else:
+        raise ValueError("baseline_mode must be robust_quadratic or linear")
     x = np.asarray(temperature_c, dtype=float)
     raw = np.asarray(heat_flow_mw, dtype=float)
     if x.size != raw.size or x.size < 20:
         raise ValueError("dsc needs matching temperature and heat-flow arrays with >=20 points")
+    # Cooling scans arrive in decreasing-temperature order; remember the original
+    # direction before sorting, because the peak semantics depend on it (a cooling
+    # exotherm is melt crystallization Tc, not cold crystallization).
+    cooling_scan = bool(x.size > 1 and float(x[-1]) < float(x[0]))
     unit = str(heat_flow_unit).replace(" ", "").lower()
     if unit in ("mw/mg", "w/g"):
         if sample_mass_mg is None or float(sample_mass_mg) <= 0:
@@ -250,10 +278,25 @@ def dsc_analyze(
     sign = -1.0 if endotherm_sign < 0 else 1.0
     endo = sign * raw
     smooth = _smooth(endo)
-    baseline = _robust_baseline(x, smooth)
+    baseline = _robust_baseline(x, smooth, degree=baseline_degree)
     residual = smooth - baseline
     span = float(np.ptp(residual))
     noise = float(np.median(np.abs(np.diff(residual)))) / 0.6745 if residual.size > 2 else 0.0
+    warnings: list[str] = []
+
+    def _window_indices(window: tuple[float, float] | None, label: str) -> tuple[int, int]:
+        if window is None:
+            return 0, x.size - 1
+        low, high = float(window[0]), float(window[1])
+        if not np.isfinite(low) or not np.isfinite(high) or low >= high:
+            raise ValueError("%s needs a finite [low, high] pair with low < high" % label)
+        inside = np.flatnonzero((x >= low) & (x <= high))
+        if inside.size < 3:
+            raise ValueError("%s [%g, %g] holds fewer than 3 points" % (label, low, high))
+        return int(inside[0]), int(inside[-1])
+
+    melting_lo, melting_hi = _window_indices(melting_window_c, "meltingWindowC")
+    cold_lo, cold_hi = _window_indices(cold_crystallization_window_c, "coldCrystallizationWindowC")
 
     transitions: list[dict[str, float | str]] = []
     peaks, props = find_peaks(
@@ -263,13 +306,17 @@ def dsc_analyze(
     )
     melting: dict[str, float] | None = None
     melting_index = -1
-    if peaks.size > 0:
-        # Main melting peak: the largest integrated area among positive peaks.
+    if not cooling_scan and peaks.size > 0:
+        # Main melting peak: the largest integrated area among positive peaks
+        # inside the melting window (full scan when no window is supplied).
         integrals = []
         for index in peaks:
-            info = _gaussian_peak(x, residual, int(index))
+            idx = int(index)
+            if idx < melting_lo or idx > melting_hi:
+                continue
+            info = _gaussian_peak(x, residual, idx, lo_index=melting_lo, hi_index=melting_hi)
             if info is not None:
-                integrals.append((info["area_mw_deg"], int(index), info))
+                integrals.append((info["area_mw_deg"], idx, info))
         if integrals:
             area, index, info = max(integrals, key=lambda row: row[0])
             melting_index = index
@@ -286,18 +333,23 @@ def dsc_analyze(
                 "onset_c": melting["onset_c"],
                 "endset_c": melting["endset_c"],
             })
-    # Cold crystallization: positive exotherm (negative endothermic residual)
-    # below the melting peak, with its own integrated enthalpy so amorphous
-    # scans can subtract it from the melting enthalpy (Xc = ΔHm − ΔHcc).
+    # Exothermic peaks (negative endothermic residual). On a heating scan they
+    # are cold crystallization below the melting peak and carry their own
+    # integrated enthalpy so amorphous scans subtract it from the melting
+    # enthalpy (Xc = ΔHm − ΔHcc). On a cooling scan the same sign is melt
+    # crystallization Tc and must never be reported as cold crystallization.
     cold_peaks, _ = find_peaks(
         -residual,
         prominence=max(0.03 * span, 4.0 * noise),
         width=(2.0, max(3.0, residual.size / 3.0)),
     )
-    cold_crystallization: dict[str, float] | None = None
+    crystallization: dict[str, float] | None = None
     for index in cold_peaks:
-        temp = float(x[int(index)])
-        if melting is not None and temp >= melting["peak_c"] - 5.0:
+        idx = int(index)
+        if idx < cold_lo or idx > cold_hi:
+            continue
+        temp = float(x[idx])
+        if melting is not None and temp >= melting["peak_c"] - 5.0 and cold_crystallization_window_c is None:
             continue
         # Cold-crystallisation humps are broad and their tails carry a
         # material fraction of ΔHcc. A 3 %-of-height edge truncates that tail
@@ -306,28 +358,38 @@ def dsc_analyze(
         # threshold is therefore lowered with the noise floor as the guard,
         # and the span is capped so a low threshold cannot run away.
         info = _gaussian_peak(
-            x, -residual, int(index),
+            x, -residual, idx,
             min_fraction=0.008,
             noise=noise,
             max_span_c=60.0,
+            lo_index=cold_lo,
+            hi_index=cold_hi,
         )
         if info is None:
             continue
         # A shoulder that merges into the melting peak (PLA/phSQ 164.9 °C,
         # Cellulose 159-162 °C) is not a separate cold-crystallisation event:
-        # its integrated endset overlaps the melting onset.
-        if melting is not None and info["right_index"] >= 0:
+        # its integrated endset overlaps the melting onset. An explicit window
+        # is the caller's assertion that the event is separate.
+        if melting is not None and cold_crystallization_window_c is None:
             endset = float(x[int(info["right_index"])])
             if endset > melting["onset_c"] - gates["coldMeltingSeparationC"]:
                 continue
-        transitions.append({"type": "cold_crystallization", "peak_c": temp})
-        if cold_crystallization is None or info["area_mw_deg"] > cold_crystallization["area_mw_deg"]:
-            cold_crystallization = {
+        transitions.append({
+            "type": "melt_crystallization" if cooling_scan else "cold_crystallization",
+            "peak_c": temp,
+            "onset_c": float(x[int(info["left_index"])]),
+            "endset_c": float(x[int(info["right_index"])]),
+        })
+        if crystallization is None or info["area_mw_deg"] > crystallization["area_mw_deg"]:
+            crystallization = {
                 "peak_c": temp,
                 "area_mw_deg": float(info["area_mw_deg"]),
                 "onset_c": float(x[int(info["left_index"])]),
                 "endset_c": float(x[int(info["right_index"])]),
             }
+    cold_crystallization: dict[str, float] | None = None if cooling_scan else crystallization
+    melt_crystallization: dict[str, float] | None = crystallization if cooling_scan else None
 
     # Glass transition: strongest broad step in the heat-capacity signal below
     # the first cold-crystallization or melting feature. A step shows up as a
@@ -420,6 +482,7 @@ def dsc_analyze(
 
     delta_h = None
     delta_h_cc = None
+    delta_h_c = None
     net_delta_h = None
     delta_h0 = delta_h0_j_g if delta_h0_j_g is not None else DELTA_HM0_J_G.get(polymer.lower())
     conversion = None
@@ -430,29 +493,72 @@ def dsc_analyze(
             delta_h = melting["area_mw_deg"] / rate / sample_mass_mg
         if cold_crystallization is not None:
             delta_h_cc = cold_crystallization["area_mw_deg"] / rate / sample_mass_mg
+        if melt_crystallization is not None:
+            delta_h_c = melt_crystallization["area_mw_deg"] / rate / sample_mass_mg
         if delta_h is not None:
             net_delta_h = delta_h - (delta_h_cc or 0.0)
             if delta_h0 is not None and delta_h0 > 0:
                 crystallinity = 100.0 * net_delta_h / delta_h0
+    baseline_sensitivity = None
+    if melting is not None and heating_rate_c_per_min and sample_mass_mg:
+        left_i = int(np.argmin(np.abs(x - float(melting["onset_c"]))))
+        right_i = int(np.argmin(np.abs(x - float(melting["endset_c"]))))
+        if right_i - left_i >= 4:
+            linear_base = np.polyval(np.polyfit(x, smooth, 1), x)
+            residual_linear = smooth - linear_base
+            corrected = np.clip(residual_linear[left_i:right_i + 1], 0.0, None)
+            area_linear = float(np.trapezoid(corrected, x[left_i:right_i + 1]))
+            rate_jg = heating_rate_c_per_min / 60.0
+            delta_h_linear = area_linear / rate_jg / float(sample_mass_mg)
+            used_delta_h = delta_h if delta_h is not None else 0.0
+            relative = (100.0 * (delta_h_linear - used_delta_h) / used_delta_h) if used_delta_h else None
+            baseline_sensitivity = {
+                "deltaHmJgUsedBaseline": delta_h,
+                "deltaHmJgLinearBaseline": delta_h_linear,
+                "relativeDifferencePercent": None if relative is None else round(relative, 3),
+                "note": "linear-baseline re-integration over the same melting window; a large spread means Xc depends on the baseline choice",
+            }
+            if relative is not None and abs(relative) > 5.0:
+                warnings.append(
+                    "baseline sensitivity: linear vs %s baseline changes ΔHm by %.1f%%; report the spread or fix baselineMode"
+                    % (baseline_mode, relative))
     drift = abs(float(np.polyval(np.polyfit(x, baseline, 1)[:2], 1.0) - baseline[0])) if baseline.size else 0.0
     quality = {
         "points": int(x.size),
         "span_c": float(x[-1] - x[0]),
         "snr": float(span / noise) if noise > 0 else None,
         "baseline_drift_mw": drift,
-        "baseline_degree": 2,
+        "baseline_degree": baseline_degree,
     }
     return {
         "transitions": transitions,
+        "scanDirection": "cooling" if cooling_scan else "heating",
         "melting": melting,
         "glassTransition": tg,
         "coldCrystallization": cold_crystallization,
+        "meltCrystallization": melt_crystallization,
         "qc": qc_series("dsc", x, raw),
         "deltaHmJg": delta_h,
         "deltaHccJg": delta_h_cc,
+        "deltaHcJg": delta_h_c,
         "netDeltaHmJg": net_delta_h,
         "deltaHm0Jg": delta_h0,
         "crystallinityPercent": crystallinity,
+        "windowsUsed": {
+            "tgSearchC": None if tg is None else [round(max(float(x[0]), tg["onset_c"] - 5.0), 3), round(min(float(x[-1]), tg["end_c"] + 5.0), 3)],
+            "meltingWindowC": None if melting_window_c is None else [float(melting_window_c[0]), float(melting_window_c[1])],
+            "meltingIntegrationC": None if melting is None else [melting["onset_c"], melting["endset_c"]],
+            "coldCrystallizationWindowC": None if cold_crystallization_window_c is None else [float(cold_crystallization_window_c[0]), float(cold_crystallization_window_c[1])],
+            "coldCrystallizationIntegrationC": None if cold_crystallization is None else [cold_crystallization["onset_c"], cold_crystallization["endset_c"]],
+            "meltCrystallizationIntegrationC": None if melt_crystallization is None else [melt_crystallization["onset_c"], melt_crystallization["endset_c"]],
+        },
+        "baselineUsed": {
+            "mode": baseline_key,
+            "degree": baseline_degree,
+            "method": "iteratively refit polynomial on non-peak points" if baseline_degree == 2 else "iteratively refit linear baseline on non-peak points",
+        },
+        "baselineSensitivity": baseline_sensitivity,
+        "warnings": warnings,
         "conversion": {
             "endothermSign": endotherm_sign,
             "heatingRateCPerMin": heating_rate_c_per_min,

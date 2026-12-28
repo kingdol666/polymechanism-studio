@@ -191,7 +191,12 @@ export class MechanismGraph {
       if (byId !== undefined) return byId.id
       const byName = this.nodes.find(node =>
         node.name === value || node.aliases.includes(value) || node.symbol === value)
-      return byName?.id
+      if (byName !== undefined) return byName.id
+      // Edges proposed before their endpoint nodes exist still name those
+      // endpoints; resolving them here keeps propose_edge → query connected.
+      const endpoint = this.edges.find(edge => edge.from === value || edge.to === value)
+      if (endpoint === undefined) return undefined
+      return endpoint.from === value ? endpoint.from : endpoint.to
     }
     const anchorIds = new Set<EntityId>()
     for (const anchor of anchors) {

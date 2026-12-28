@@ -21,6 +21,24 @@ import {
   type ScienceTool,
 } from './science.ts'
 
+/** Locate a JSON.parse error position and return a readable context window. */
+export function jsonErrorContext(text: string, reason: string): Record<string, unknown> {
+  const found = reason.match(/position (\d+)/u)
+  const position = found === null
+    ? (/unexpected end|unterminated/iu.test(reason) ? text.length : 0)
+    : Math.min(Math.max(0, Number(found[1])), text.length)
+  if (found === null && position === 0) return { position: 0, snippet: text.slice(0, 200), caret: '^' }
+  const before = text.slice(0, position)
+  const line = before.split('\n').length
+  const lastBreak = before.lastIndexOf('\n')
+  const column = position - lastBreak
+  const start = Math.max(0, position - 80)
+  const end = Math.min(text.length, position + 80)
+  const snippet = text.slice(start, end)
+  const caret = ' '.repeat(Math.max(0, position - start)) + '^'
+  return { position, line, column, snippet, caret }
+}
+
 /** Shared optional authorization fields. */
 interface ProArgs {
   readonly projectId?: string
@@ -207,7 +225,9 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
         'payload 必须是下面 schema 规定的对象；不合规时不渲染，直接返回 error.code=REPORT_PAYLOAD_INVALID 并回传 schema 与最小示例。',
         `payload schema: ${JSON.stringify(REPORT_PAYLOAD_SCHEMA)}`,
         `minimal working example: ${JSON.stringify(REPORT_PAYLOAD_EXAMPLE)}`,
-        '大数组（单条曲线 >1000 点）先写 JSON 文件，用 payloadPath 传入（文件内容就是 payload 对象本身，不要包一层）。',
+        '大数组（单条曲线 >1000 点）先写 JSON 文件，用 payloadPath 传入（文件内容就是 payload 对象本身，不要包一层）；JSON 语法错会返回出错位置上下文（line/column/snippet/caret）。',
+        'dryRun=true 只校验 + lint 不写文件；相同 payload 再次渲染返回 unchanged=true 不重写。',
+        '结果含 lint.warnings：gaps 建议用 {text, checkedColumns:[...]} 证明已逐列核验（含 Integral/派生列）；正文数字需带 EV-* 引用（或 section.numbersWithoutEvidence 显式豁免）；重复 KPI 标签需标 primary/uncertainty。',
         '输出写入 outputDir（相对工作区围栏）下的 <name>.md 与 <name>.html；任何分析完成后都应调用本工具生成面向人类的讲解报告。',
       ].join('\n'),
       parameters: {
@@ -215,6 +235,7 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
         payload: { type: 'object', additionalProperties: true, description: '报告 payload 对象（与 payloadPath 二选一）' },
         outputDir: { type: 'string', required: true, description: '输出目录（工作区内相对路径或绝对路径，受围栏约束）' },
         name: { type: 'string', description: '报告文件名（不含扩展名，默认 report）' },
+        dryRun: { type: 'boolean', description: 'true 时只校验 payload 并返回 lint，不写文件' },
       },
       output: { schema: { type: 'object', additionalProperties: true }, render },
       async execute(args: {
@@ -222,6 +243,7 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
         payload?: Record<string, unknown>
         outputDir: string
         name?: string
+        dryRun?: boolean
         preset?: string
         actor?: string
       }, exec) {
@@ -247,13 +269,16 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
             try {
               payload = JSON.parse(text) as Record<string, unknown>
             } catch (cause) {
+              const message = cause instanceof Error ? cause.message : String(cause)
               return toToolJson({
                 ok: false,
                 error: {
                   code: 'REPORT_PAYLOAD_UNREADABLE',
-                  message: `payloadPath 不是合法 JSON：${cause instanceof Error ? cause.message : String(cause)}`,
+                  message: `payloadPath 不是合法 JSON：${message}`,
+                  context: jsonErrorContext(text, message),
                   schema: REPORT_PAYLOAD_SCHEMA,
                   example: REPORT_PAYLOAD_EXAMPLE,
+                  hint: 'payload 文件必须是单个 JSON 对象（不要包一层、不要尾逗号）；按 context.caret 指向的位置修正。',
                 },
               })
             }
@@ -273,11 +298,12 @@ export function registerWaxsProTools(ctx: Context, engine: PmResearchEngine, res
             })
           }
           const outDir = resolveDataPath(args.outputDir, root)
-          await mkdir(outDir, { recursive: true })
+          if (args.dryRun !== true) await mkdir(outDir, { recursive: true })
           const result = await runScience('report' as ScienceTool, {
             payload,
             outputDir: outDir,
             name: args.name ?? 'report',
+            dryRun: args.dryRun === true,
           }, { signal: exec.signal })
           return toToolJson({ ok: true, data: result })
         } catch (cause) {

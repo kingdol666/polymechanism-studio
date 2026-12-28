@@ -72,6 +72,7 @@ export const REPORT_PAYLOAD_SCHEMA = {
     },
     conclusions: { type: 'array', items: { type: 'string' } },
     nextSteps: { type: 'array', items: { type: 'string' } },
+    verdict: { type: 'string', description: '结论判定（如 PASS / PARTIAL / FAIL / INCOMPLETE）：Markdown 以末行 `VERDICT: <判定>` 收尾，HTML 显示结论判定卡片；缺失会被 lint 提醒' },
     artifacts: {
       type: 'array',
       items: {
@@ -101,6 +102,7 @@ export const REPORT_PAYLOAD_EXAMPLE = {
   }],
   conclusions: ['冷结晶焓已从熔融焓中扣除。'],
   nextSteps: ['补充退火样对照。'],
+  verdict: 'PASS',
   artifacts: [{ name: '原始数据', path: 'data/dsc.csv' }],
 } as const
 
@@ -206,6 +208,9 @@ export function validateReportPayload(payload: unknown): string[] {
     if (payload[key] !== undefined && (!Array.isArray(payload[key]))) {
       problems.push(`${key} 必须是字符串数组`)
     }
+  }
+  if (payload.verdict !== undefined && !isText(payload.verdict)) {
+    problems.push('verdict 必须是非空字符串（如 PASS / PARTIAL / FAIL / INCOMPLETE）')
   }
   if (payload.artifacts !== undefined) {
     if (!Array.isArray(payload.artifacts)) problems.push('artifacts 必须是数组')

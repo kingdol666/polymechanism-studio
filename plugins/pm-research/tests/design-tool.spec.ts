@@ -66,8 +66,33 @@ describe('experiment design tool', () => {
     const result = await tool.execute({
       factors: [{ name: 'RH', levels: [11, 93] }],
       response: { name: 'Xc', effectSize: 0.05, sigma: 0 },
-    }, execFor('polymer-scientist')) as { ok: boolean; error?: { code?: string } }
+    }, execFor('polymer-scientist')) as { ok: boolean; error?: { code?: string; message?: string } }
     expect(result.ok).toBe(false)
     expect(result.error?.code).toBe('INVALID_ARGUMENT')
+    expect(result.error?.message).toContain('required response fields')
+  })
+
+  it('normalizes response synonyms and returns a minimal fix example', async () => {
+    const tool = register().get('pm_experiment_plan')!
+    const ok = await tool.execute({
+      factors: [{ name: 'RH', levels: [11, 93] }],
+      response: { name: 'Xc', effect_size: 2, sigma_assumed_relative: 0.15 },
+    }, execFor('polymer-scientist')) as { ok: boolean; data?: { response: { effectSize: number; sigma: number } } }
+    expect(ok.ok, JSON.stringify(ok)).toBe(true)
+    expect(ok.data?.response.effectSize).toBe(2)
+    expect(ok.data?.response.sigma).toBeCloseTo(0.3, 6)
+
+    const bad = await tool.execute({
+      factors: [{ name: 'RH', levels: [11, 93] }],
+      response: { name: 'Xc', unit: '%', measurement: 'DSC' },
+    }, execFor('polymer-scientist')) as {
+      ok: boolean
+      error?: { code: string; message: string; example?: { effectSize?: number; sigma?: number } }
+    }
+    expect(bad.ok).toBe(false)
+    expect(bad.error?.code).toBe('INVALID_ARGUMENT')
+    expect(bad.error?.message).toContain('required response fields')
+    expect(bad.error?.example?.effectSize).toBe(2)
+    expect(bad.error?.example?.sigma).toBe(0.3)
   })
 })

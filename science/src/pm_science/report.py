@@ -24,11 +24,77 @@ fully self-contained (inline CSS + inline SVG charts, no external assets).
 import html
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-__all__ = ["render_report", "validate_payload"]
+__all__ = ["render_report", "validate_payload", "lint_payload"]
+
+_NUMBER_TOKEN = re.compile(r"(?<![A-Za-z0-9_.-])\d+(?:\.\d+)?(?![A-Za-z0-9_])")
+_EV_TOKEN = re.compile(r"\bEV-[A-Za-z0-9-]+\b")
+
+
+def lint_payload(payload: dict) -> list[str]:
+    """Advisory pre-flight warnings for report consistency.
+
+    These never block rendering; they point out gaps declared without a column
+    inventory, numeric narrative claims without an EV citation, and duplicate
+    KPI labels that lack a primary/uncertainty marker.
+    """
+    warnings: list[str] = []
+    verdict_value = payload.get("verdict")
+    if not isinstance(verdict_value, str) or not verdict_value.strip():
+        warnings.append(
+            "no verdict: add payload.verdict (e.g. PASS / PARTIAL / FAIL / INCOMPLETE) so the report ends with VERDICT: …")
+    gaps = payload.get("gaps")
+    if isinstance(gaps, list):
+        for index, gap in enumerate(gaps):
+            if isinstance(gap, dict):
+                checked = gap.get("checkedColumns")
+                if not isinstance(checked, list) or not checked:
+                    warnings.append(
+                        "gaps[%d] lacks checkedColumns: list the columns inspected (including Integral/derived columns) before declaring a gap"
+                        % index)
+            elif isinstance(gap, str):
+                warnings.append(
+                    "gaps[%d] is a bare string; use {text, checkedColumns:[...]} to show which columns were inspected"
+                    % index)
+    if payload.get("lintExempt") is not True:
+        for index, section in enumerate(payload.get("sections") or []):
+            if not isinstance(section, dict):
+                continue
+            narrative = str(section.get("narrative") or "")
+            if not narrative or _EV_TOKEN.search(narrative):
+                continue
+            if section.get("numbersWithoutEvidence") or section.get("lintExempt"):
+                continue
+            numbers = [token for token in _NUMBER_TOKEN.findall(narrative)
+                       if not (token.isdigit() and 1900 <= int(token) <= 2099)]
+            if numbers:
+                warnings.append(
+                    "sections[%d] narrative has numeric values without an EV-* citation: %s"
+                    % (index, ", ".join(numbers[:6])))
+    kpis = payload.get("kpis")
+    if isinstance(kpis, list):
+        seen: dict[str, dict] = {}
+        for kpi in kpis:
+            if not isinstance(kpi, dict):
+                continue
+            label = str(kpi.get("label", "")).strip().lower()
+            if not label:
+                continue
+            previous = seen.get(label)
+            if previous is not None:
+                primary = kpi.get("primary") is True or previous.get("primary") is True
+                marked = any(item.get("uncertainty") or item.get("note") for item in (kpi, previous))
+                if not primary and not marked:
+                    warnings.append(
+                        "duplicate KPI label %r without primary flag or uncertainty/note; mark the primary caliber"
+                        % kpi.get("label"))
+            else:
+                seen[label] = kpi
+    return warnings
 
 CHART_COLORS = [
     "#2563eb",
@@ -350,6 +416,12 @@ def render_markdown(payload: dict) -> str:
         out.append(f"- `{artifact.get('path','')}`（{artifact.get('name','')}）")
     out.append("")
 
+    verdict_value = payload.get("verdict")
+    verdict_line = verdict_value.strip() if isinstance(verdict_value, str) else ""
+    if verdict_line:
+        out.append(f"VERDICT: {verdict_line}")
+        out.append("")
+
     return "\n".join(out)
 
 
@@ -469,6 +541,12 @@ def render_html(payload: dict) -> str:
             parts.append(f"<li><code>{path_text}</code>（{name_text}）</li>")
         parts.append("</ul></section>")
 
+    verdict_value = payload.get("verdict")
+    verdict_line = verdict_value.strip() if isinstance(verdict_value, str) else ""
+    if verdict_line:
+        parts.append("<section class='card'><h2>结论判定</h2>")
+        parts.append(f"<p><strong>VERDICT: {esc(verdict_line)}</strong></p></section>")
+
     parts.append(
         f"<footer>PolyMechanism Studio · 自动生成于 "
         f"{esc(str(payload.get('date') or date.today().isoformat()))}"
@@ -487,30 +565,51 @@ def _guarded_path(target_dir: str, filename: str) -> Path:
     return resolved
 
 
-def render_report(payload: dict, output_dir: str, name: str) -> dict:
+def render_report(payload: dict, output_dir: str, name: str, *, dry_run: bool = False) -> dict:
     """Validate *payload* and write Markdown + HTML reports into *output_dir*.
 
     Returns a dict with ``status``, both output paths and their byte sizes.
     Raises ``ValueError`` when the payload is invalid or the resolved output
-    path would escape *output_dir*.
+    path would escape *output_dir*. With ``dry_run=True`` only validation and
+    lint run; nothing is written.
     """
     problems = validate_payload(payload)
     if problems:
         raise ValueError("invalid report payload: " + "; ".join(problems))
+    lint_warnings = lint_payload(payload)
+    lint_block = {"warnings": lint_warnings, "count": len(lint_warnings)}
+    if dry_run:
+        return {
+            "status": "OK",
+            "dryRun": True,
+            "lint": lint_block,
+            "payloadBytes": len(json.dumps(payload, ensure_ascii=False)),
+        }
     safe_name = (
         "".join(ch if ch in _NAME_CHARS else "_" for ch in str(name).strip()) or "report"
     )
     os.makedirs(Path(os.path.realpath(output_dir)), exist_ok=True)
     md_path = _guarded_path(output_dir, "%s.md" % safe_name)
     html_path = _guarded_path(output_dir, "%s.html" % safe_name)
-    md_path.write_text(render_markdown(payload), encoding="utf-8")
-    html_path.write_text(render_html(payload), encoding="utf-8")
+    markdown_text = render_markdown(payload)
+    html_text = render_html(payload)
+    unchanged = (
+        md_path.exists() and html_path.exists()
+        and md_path.read_text(encoding="utf-8") == markdown_text
+        and html_path.read_text(encoding="utf-8") == html_text
+    )
+    if not unchanged:
+        md_path.write_text(markdown_text, encoding="utf-8")
+        html_path.write_text(html_text, encoding="utf-8")
     return {
         "status": "OK",
+        "dryRun": False,
         "markdownPath": str(md_path),
         "htmlPath": str(html_path),
         "markdownBytes": md_path.stat().st_size,
         "htmlBytes": html_path.stat().st_size,
+        "unchanged": unchanged,
+        "lint": lint_block,
     }
 
 

@@ -16,6 +16,15 @@ metadata:
 3. 任何 p 值都必须附**效应量**与**样本量**；只报 p 不报效应量视为未完成。
 4. 探索性分析产生的“显著”不能直接写成机理结论；要进入 `pm_evidence_record` / `pm_gate_check`。
 
+### 0.1 写 GAP 前的数据可用性审计（强制）
+
+在写任何 `gap`（“数据缺失/不可用/无法计算”）之前，必须对候选列逐列核验并在报告/证据中记录：
+
+- 每列：列名、非空计数、min/max、是否单调、单位（dtype 与首尾值）；
+- **专项检查派生/积分列**：列名含 `Integral`、`Conversion`、`Integrated`、`degree`、`relative`、`X`、`ΔH`、`Q` 的列必须逐个查看；仪器导出的 `Integral(%)` 往往就是完整的相对结晶度时序，不能因为原始热流峰被裁切/首行即峰值就判定“无法计算”；
+- 只有当上述列全部缺失、全空或损坏时，才能写 GAP，并在 gap 中附 `checkedColumns` 清单证明已检查过哪些列（例如 `["Time/min","DSC/(mW/mg)","Integral(...)/%","Sensit."]`）；
+- `pm_analysis_report` 的 payload `gaps` 推荐用对象形式 `{text, checkedColumns:[...]}`（字符串 gap 会触发 lint warning）。
+
 ## 1. 标准流程
 
 ```text

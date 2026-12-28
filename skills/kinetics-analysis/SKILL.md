@@ -9,12 +9,19 @@ metadata:
 
 # 动力学分析（Avrami / Arrhenius）
 
+## 等温 DSC（ISO）：先认 Integral(%) 列
+
+- 等温结晶仪导出的 `Integral(..., min)/%` 列就是仪器自动归一的相对结晶度 X(t)（0→100%）。**不要因为热流峰前被裁切或首行即峰值就断言 t½/Avrami 缺失**——先检查同表的 Integral/conversion 列。
+- 一键工具：`pm_isothermal_crystallization_analyze({dataPath, timeColumn?, conversionColumn?, timeUnit:'min', fitMin:0.05, fitMax:0.8})`。建议先用 `pm_import_instrument` 转 tidy：ISO 文件自动输出 `time_min` + `integral_pct`，并在 `provenance.suggestedArgs.isothermalCrystallization` 给出列名。
+- 返回：`onsetMin`、`halfTimeMin`（Avrami 拟合主值 (ln2/K)^(1/n)，相对 onset）、`halfTimeCrossingMin`（50% 交点插值）、`n`、`K`（s⁻ⁿ；`KPerMinN=K·60ⁿ`）、`r2`、`rowsUsed`、`monotonic`、`warnings`（峰前截断 / 未到 90% / 首点 >2% / 非单调）。
+- 写 GAP 前必须逐列核验：每列非空数、min/max、单调性，并专项检查列名含 `Integral` / `Conversion` / `degree` / `X` 的列；只有这些列都缺失或损坏时才可写数据缺口。
+- `pm_sim_crystallization` 仍是底层拟合器（tidy CSV：time 按**秒**、crystallinity 0–1）；等温 DSC 优先用上面的专用工具，单位陷阱由它处理。
+
 ## 数据口径
 
-1. **Avrami 的时间按秒解释**：`pm_sim_crystallization`（model=avrami）把 time 列按**秒**读取，返回的 `halfTimeS` 也是秒。
-   仪器积分列通常是分钟；先换算（×60）或分析前在 CSV 里建 `time_s` 列，并在报告里写"t½ = 36.7 min (2202 s)"。t=0 会被拒绝（对数发散），等温起点后从第一个正时间点开始。
-2. **积分列不可用就标 UNUSABLE**：等温 DSC 的相对结晶度积分列若全程 ≈0.04（基线窗口失效），不要硬拟合；在报告里标"源数据缺陷"，改用其他温度或热台数据。
-3. **相对结晶度**：X(t) 必须归一化到 0–1；用 ΔH(t)/ΔH∞。未完成结晶（平台未到）时外推 ΔH∞ 要标注方法。
+1. **底层 Avrami 的时间按秒解释**：`pm_sim_crystallization` 把 time 列按**秒**读取，返回 `halfTimeS` 也是秒；仪器分钟列需 ×60 或直接用 `pm_isothermal_crystallization_analyze`。
+2. **积分列不可用要有逐列证据**：只有在逐列核验后确认 Integral/conversion 列不存在、全空或严重损坏时才标 UNUSABLE；报告中写出检查过的列名与证据（不要只说“看不到上升支”）。
+3. **相对结晶度**：X(t) 归一化到 0–1（percent 自动 /100）；用 ΔH(t)/ΔH∞。未完成结晶（平台未到 90%）时工具会 warning，报告里必须写清外推方法与不确定度。
 
 ## Avrami
 

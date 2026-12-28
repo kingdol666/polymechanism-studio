@@ -219,4 +219,57 @@ describe('pm_analysis_report payload contract', () => {
     expect(result.error?.example).toEqual(REPORT_PAYLOAD_EXAMPLE)
     expect(result.error?.schema).toEqual(REPORT_PAYLOAD_SCHEMA)
   })
+
+  it('supports dryRun lint, idempotent unchanged reporting, and JSON error context', async () => {
+    const root = await tempRoot()
+    const engine = PmResearchEngine.open(join(root, 'pm'))
+    const tools = register(engine)
+    const report = tools.get('pm_analysis_report')!
+    const payload = {
+      title: '报告 lint 验收',
+      sections: [{ heading: 'Q1', narrative: 'Tg = 66.1 °C without an EV citation' }],
+      gaps: ['no t1/2'],
+    }
+    const dry = await report.execute({
+      payload,
+      outputDir: 'reports/dry',
+      name: 'lint',
+      dryRun: true,
+    }, execFor(root, 'polymer-scientist')) as {
+      ok: boolean
+      data?: { dryRun?: boolean; lint?: { count: number; warnings: string[] } }
+    }
+    expect(dry.ok, JSON.stringify(dry)).toBe(true)
+    expect(dry.data?.dryRun).toBe(true)
+    expect(dry.data?.lint?.count ?? 0).toBeGreaterThanOrEqual(2)
+    expect(dry.data?.lint?.warnings?.join(' ')).toContain('checkedColumns')
+    expect(dry.data?.lint?.warnings?.join(' ')).toContain('EV-')
+
+    const first = await report.execute({
+      payload: { title: '幂等', sections: [{ heading: 'H', narrative: 'EV-1 支持。' }] },
+      outputDir: 'reports/idem',
+      name: 'same',
+    }, execFor(root, 'polymer-scientist')) as { ok: boolean; data?: { unchanged?: boolean } }
+    expect(first.ok).toBe(true)
+    expect(first.data?.unchanged).toBe(false)
+    const second = await report.execute({
+      payload: { title: '幂等', sections: [{ heading: 'H', narrative: 'EV-1 支持。' }] },
+      outputDir: 'reports/idem',
+      name: 'same',
+    }, execFor(root, 'polymer-scientist')) as { ok: boolean; data?: { unchanged?: boolean } }
+    expect(second.data?.unchanged).toBe(true)
+
+    await writeFile(join(root, 'bad.json'), '{"title":"x","sections":[', 'utf8')
+    const broken = await report.execute({
+      payloadPath: 'bad.json',
+      outputDir: 'reports/bad-json',
+    }, execFor(root, 'polymer-scientist')) as {
+      ok: boolean
+      error?: { code?: string; context?: { position?: number; line?: number; snippet?: string; caret?: string } }
+    }
+    expect(broken.ok).toBe(false)
+    expect(broken.error?.code).toBe('REPORT_PAYLOAD_UNREADABLE')
+    expect(typeof broken.error?.context?.position).toBe('number')
+    expect(broken.error?.context?.caret).toContain('^')
+  }, 90_000)
 })

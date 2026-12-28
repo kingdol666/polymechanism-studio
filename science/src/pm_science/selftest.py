@@ -223,9 +223,14 @@ def main() -> int:
         checks["import_netzsch_dsc"] = (
             dsc_import["format"] == "netzsch_dsc"
             and dsc_import["rows"] == 80
-            and dsc_import["columns"] == ["temperature_C", "heat_flow_mW_per_mg"]
+            and dsc_import["columns"] == [
+                "temperature_C", "heat_flow_mW_per_mg_1", "heat_flow_mW_per_mg_2"]
             and dsc_import["provenance"]["suggestedArgs"]["heatFlowUnit"] == "mW/mg"
-            and abs(dsc_import["preview"][0][1] - (0.02 * -40.0)) < 1e-9
+            and dsc_import["provenance"]["suggestedArgs"]["heatFlowColumn"]
+                == "heat_flow_mW_per_mg_2"
+            and dsc_import["provenance"]["suggestedArgs"]["allHeatFlowColumns"]
+                == ["heat_flow_mW_per_mg_1", "heat_flow_mW_per_mg_2"]
+            and abs(dsc_import["preview"][0][2] - (0.02 * -40.0)) < 1e-9
             and len(dsc_import["provenance"]["sourceSha256"]) == 64
         )
 
@@ -362,11 +367,15 @@ def main() -> int:
         dsc_quoted_import = import_instrument(src / "DSC_quoted.txt", output_dir=out)
         checks["import_quoted_hash_headers"] = (
             tga_import["format"] == "tga_csv"
-            and tga_import["columns"] == ["temperature_C", "mass_percent"]
+            and tga_import["columns"] == [
+                "temperature_C", "mass_percent", "time_min", "dtg_percent_per_min"]
             and tga_import["provenance"]["mapping"]["massColumn"] == "Mass/%"
+            and tga_import["provenance"]["suggestedArgs"]["timeUnit"] == "min"
+            and tga_import["provenance"]["suggestedArgs"]["dtgColumn"] == "dtg_percent_per_min"
             and dsc_quoted_import["format"] == "netzsch_dsc"
-            and dsc_quoted_import["columns"][0] == "temperature_C"
-            and dsc_quoted_import["qc"]["status"] in ("PASS", "WARN")
+            and dsc_quoted_import["columns"] == ["temperature_C", "heat_flow_mW_per_mg"]
+            and dsc_quoted_import["provenance"]["suggestedArgs"]["heatFlowColumn"]
+                == "heat_flow_mW_per_mg"
         )
 
         # Generic imports have no plausibility range; QC must skip the range
@@ -377,16 +386,16 @@ def main() -> int:
             and all(c["name"] != "range" for c in generic_qc.get("checks", []))
         )
 
-        # mechanism_screen coefficient_signs: the documented shape is an
-        # object, but agents also send lists ("name>0") or bare lists; the
-        # screen must normalize them and flag unnamed entries, never crash.
+        # mechanism_screen coefficient_signs: accept {"b1": ">0"}, ["b1>0"]
+        # and object lists; an unnamed bare entry (">0"/"+") is a caller error
+        # raised as INVALID_HYPOTHESES instead of being silently ignored.
         screen_cols = ["phi_wt", "xc"]
         screen_rows = [[0.0, 29.0], [0.5, 31.0], [1.0, 33.5], [2.0, 36.0], [5.0, 40.0]]
         sign_list = mechanism_screen({
             "columns": screen_cols, "rows": screen_rows,
             "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
                             "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
-                                       "coefficient_signs": ["phi_wt>0"]}]}],
+                                       "coefficient_signs": ["b1>0"]}]}],
         })
         sign_violation = mechanism_screen({
             "columns": screen_cols, "rows": screen_rows,
@@ -394,17 +403,22 @@ def main() -> int:
                             "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
                                        "coefficient_signs": {"a": "<0"}}]}],
         })
-        bare_list = mechanism_screen({
-            "columns": screen_cols, "rows": screen_rows,
-            "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
-                            "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
-                                       "coefficient_signs": [">0"]}]}],
-        })
+        try:
+            mechanism_screen({
+                "columns": screen_cols, "rows": screen_rows,
+                "hypotheses": [{"id": "H1", "name": "nucleation", "rationale": "heterogeneous sites raise Xc",
+                                "terms": [{"response": "xc", "form": "linear", "factors": ["phi_wt"],
+                                           "coefficient_signs": [">0"]}]}],
+            })
+            bare_rejected = False
+        except ValueError as cause:
+            bare_rejected = ("INVALID_HYPOTHESES" in str(cause)
+                             and "lacks a coefficient name" in str(cause))
         checks["screen_coefficient_signs_tolerant"] = (
             sign_list["hypotheses"][0]["terms"][0]["signViolations"] == []
             and sign_violation["hypotheses"][0]["terms"][0]["signViolations"] != []
             and sign_violation["survivors"] == []
-            and any("lacks a coefficient name" in w for w in bare_list["hypotheses"][0]["warnings"])
+            and bare_rejected
         )
 
     # 2) FTIR: synth peaks incl. O-H band; expect hbondIndex > carbonylIndex=0.
@@ -1110,6 +1124,213 @@ def main() -> int:
         len(idx["candidates"]) >= 1
         and idx["candidates"][0]["lattice"] == "PE_orthorhombic"
         and [row["hkl"] for row in idx["candidates"][0]["matched"]] == ["110", "200"]
+    )
+
+    # 33) P0-2: direction vocabulary up/down/flat, coefficient_signs shapes and
+    # bare-sign rejection. The old engine compared direction == "+" so every
+    # up/down prediction using the documented words was inverted.
+    cols_dir = ["x", "y_up", "y_down", "y_flat"]
+    rows_dir = [[float(i), float(i), float(10 - i), 5.0 + (0.4 if i % 2 else -0.4)]
+                for i in range(1, 9)]
+    dir_result = mechanism_screen({
+        "columns": cols_dir,
+        "rows": rows_dir,
+        "hypotheses": [
+            {"id": "UP", "rationale": "r",
+             "terms": [{"response": "y_up", "form": "linear", "factors": ["x"],
+                        "coefficient_signs": {"b1": ">0"}}],
+             "predictions": [{"response": "y_up", "direction": "up", "factor": "x"}]},
+            {"id": "DOWN", "rationale": "r",
+             "terms": [{"response": "y_down", "form": "linear", "factors": ["x"],
+                        "coefficient_signs": ["b1<0"]}],
+             "predictions": [{"response": "y_down", "direction": "down", "factor": "x"}]},
+            {"id": "FLAT", "rationale": "r",
+             "terms": [{"response": "y_flat", "form": "linear", "factors": ["x"]}],
+             "predictions": [{"response": "y_flat", "direction": "flat", "factor": "x"}]},
+        ],
+        "options": {"requiredResponses": [], "minR2": 0.0, "minAdjR2": -1.0},
+    })
+    dir_by_id = {item["id"]: item for item in dir_result["hypotheses"]}
+    checks["mechanism_screen_direction_up_down_flat"] = (
+        dir_by_id["UP"]["predictions"][0]["status"] == "ok"
+        and dir_by_id["UP"]["terms"][0]["signViolations"] == []
+        and dir_by_id["DOWN"]["predictions"][0]["status"] == "ok"
+        and dir_by_id["DOWN"]["terms"][0]["signViolations"] == []
+        and dir_by_id["FLAT"]["predictions"][0]["status"] == "ok"
+        and dir_result["directionChecks"]["usedInRanking"] is True
+        and len(dir_result["directionChecks"]["items"]) == 3
+    )
+    contradicted = mechanism_screen({
+        "columns": cols_dir, "rows": rows_dir,
+        "hypotheses": [{"id": "BAD", "rationale": "r",
+                        "terms": [{"response": "y_up", "form": "linear", "factors": ["x"]}],
+                        "predictions": [{"response": "y_up", "direction": "down", "factor": "x"}]}],
+        "options": {"requiredResponses": [], "minR2": 0.0, "minAdjR2": -1.0},
+    })
+    checks["mechanism_screen_direction_contradiction"] = (
+        contradicted["hypotheses"][0]["predictions"][0]["status"] == "violated"
+        and contradicted["survivors"] == []
+    )
+    try:
+        mechanism_screen({
+            "columns": cols_dir, "rows": rows_dir,
+            "hypotheses": [{"id": "BARE", "rationale": "r",
+                            "terms": [{"response": "y_up", "form": "linear", "factors": ["x"],
+                                       "coefficient_signs": ["+"]}]}],
+        })
+        checks["mechanism_screen_bare_sign_rejected"] = False
+    except ValueError as cause:
+        checks["mechanism_screen_bare_sign_rejected"] = (
+            "INVALID_HYPOTHESES" in str(cause) and "lacks a coefficient name" in str(cause))
+
+    # 34) P0-1: isothermal Integral(%) -> onset, t1/2, Avrami n/K.
+    from pm_science.iso_crystallization import isothermal_crystallization_analyze
+
+    iso_t = np.linspace(30.0, 120.0, 181)
+    iso_rel_s = (iso_t - iso_t[0]) * 60.0 + 1.0
+    true_n = 2.2
+    true_half_min = 15.0
+    true_k = math.log(2.0) / (true_half_min * 60.0) ** true_n
+    iso_x_pct = 100.0 * (1.0 - np.exp(-true_k * iso_rel_s ** true_n))
+    iso = isothermal_crystallization_analyze(iso_t, iso_x_pct, time_unit="min")
+    iso_fraction = isothermal_crystallization_analyze(iso_t, iso_x_pct / 100.0, time_unit="min")
+    checks["iso_crystallization_recovers_avrami"] = (
+        iso["conversionUnit"] == "percent"
+        and abs(iso["halfTimeMin"] - true_half_min) / true_half_min < 0.03
+        and abs(iso["n"] - true_n) < 0.03
+        and iso["r2"] is not None and iso["r2"] > 0.999
+        and iso["monotonic"] is True
+        and iso_fraction["conversionUnit"] == "fraction"
+        and abs(iso_fraction["halfTimeMin"] - iso["halfTimeMin"]) < 1e-6
+    )
+    incomplete_cut = int(np.searchsorted(iso_t, iso_t[0] + 20.0))
+    incomplete = isothermal_crystallization_analyze(iso_t[:incomplete_cut], iso_x_pct[:incomplete_cut], time_unit="min")
+    checks["iso_crystallization_warns_incomplete"] = (
+        incomplete["completeFraction"] < 0.9
+        and any("incomplete" in warning for warning in incomplete["warnings"])
+    )
+
+    # 35) P0-3: vendor DTG cross-check catches the 60x minute/second mistake.
+    tga_dtg_obs = np.gradient(tga_m, (tga_t - tga_t[0]) / 10.0)
+    tga_ok = tga_analyze(
+        tga_t, tga_m, heating_rate_c_per_min=10.0, time_s=tga_min_time, time_unit="min",
+        dtg_percent_per_min=tga_dtg_obs)
+    tga_wrong = tga_analyze(
+        tga_t, tga_m, heating_rate_c_per_min=10.0, time_s=tga_min_time, time_unit="s",
+        dtg_percent_per_min=tga_dtg_obs)
+    checks["tga_dtg_crosscheck_detects_60x"] = (
+        tga_ok["dtgUnitCrossCheck"] is not None
+        and tga_ok["dtgUnitCrossCheck"]["status"] == "consistent"
+        and tga_wrong["dtgUnitCrossCheck"] is not None
+        and tga_wrong["dtgUnitCrossCheck"]["status"] == "suspected_time_unit_60x"
+        and abs(tga_wrong["dtgPercentPerMin"] / tga_ok["dtgPercentPerMin"] - 60.0) < 1e-3
+        and any("wrong" in warning for warning in tga_wrong["warnings"])
+    )
+
+    # 36) P1-1: explicit DSC windows + baseline sensitivity metadata.
+    dsc_windowed = dsc_analyze(
+        dsc_x, dsc_y, polymer="pla", heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        melting_window_c=(150.0, 180.0), baseline_mode="robust_quadratic")
+    dsc_linear = dsc_analyze(
+        dsc_x, dsc_y, polymer="pla", heating_rate_c_per_min=10.0, sample_mass_mg=5.0,
+        melting_window_c=(150.0, 180.0), baseline_mode="linear")
+    checks["dsc_explicit_window_and_baseline_sensitivity"] = (
+        dsc_windowed["windowsUsed"]["meltingWindowC"] == [150.0, 180.0]
+        and dsc_windowed["melting"] is not None
+        and abs(dsc_windowed["melting"]["peak_c"] - 165.0) < 3.0
+        and dsc_windowed["baselineUsed"]["degree"] == 2
+        and dsc_linear["baselineUsed"]["degree"] == 1
+        and dsc_windowed["baselineSensitivity"] is not None
+        and isinstance(dsc_linear["baselineSensitivity"]["deltaHmJgLinearBaseline"], float)
+    )
+
+    # 36b) Cooling scan: the exothermic peak is melt crystallization (Tc), not
+    # cold crystallization; the scan direction is reported and ΔHc is computed.
+    cool_x = np.linspace(220.0, 20.0, 400)
+    cool_sigma, cool_height = 2.5, 8.0
+    cool_y = 0.01 * (cool_x - 120.0) + cool_height * np.exp(-((cool_x - 110.0) ** 2) / (2.0 * cool_sigma ** 2))
+    cool_y = cool_y + dsc_rng.normal(0.0, 0.01, cool_x.size)
+    cool = dsc_analyze(cool_x, cool_y, polymer="pla", heating_rate_c_per_min=10.0, sample_mass_mg=5.0)
+    expected_cool = cool_height * cool_sigma * math.sqrt(2.0 * math.pi) / (10.0 / 60.0) / 5.0
+    checks["dsc_cooling_scan_reports_melt_crystallization"] = (
+        cool["scanDirection"] == "cooling"
+        and cool["melting"] is None
+        and cool["coldCrystallization"] is None
+        and cool["deltaHccJg"] is None
+        and cool["meltCrystallization"] is not None
+        and abs(cool["meltCrystallization"]["peak_c"] - 110.0) < 3.0
+        and cool["deltaHcJg"] is not None
+        and abs(cool["deltaHcJg"] - expected_cool) / expected_cool < 0.15
+        and any(row["type"] == "melt_crystallization" for row in cool["transitions"])
+        and not any(row["type"] == "cold_crystallization" for row in cool["transitions"])
+    )
+
+    # 37) P1-5: repeated-temperature DMA rows no longer fail QC; reference
+    # moduli and flow-filtered plateau are reported.
+    dma_dup_t = np.concatenate([dma_t, dma_t[:20]])
+    dma_dup_e1 = np.concatenate([dma_e1, dma_e1[:20]])
+    dma_dup_e2 = np.concatenate([dma_e2, dma_e2[:20]])
+    dma_dup = dma_analyze(
+        dma_dup_t, dma_dup_e1, loss_modulus_mpa=dma_dup_e2, plateau_range_c=(140.0, 170.0))
+    dma_dup_max = dma_analyze(
+        dma_dup_t, dma_dup_e1, loss_modulus_mpa=dma_dup_e2, plateau_range_c=(140.0, 170.0),
+        duplicate_policy="max")
+    checks["dma_duplicate_axis_qc_and_reference_moduli"] = (
+        dma_dup["qc"]["status"] == "PASS"
+        and dma_dup["quality"]["duplicateTemperatureRows"] == 20
+        and dma_dup["quality"]["uniqueTemperaturePoints"] == len(dma_t)
+        and "100" in dma_dup["storageModulusAtReferenceC"]
+        and dma_dup["plateauPointsUsed"] >= 3
+        and abs(dma_dup_max["tanDeltaPeakC"] - dma_dup["tanDeltaPeakC"]) < 1e-9
+    )
+
+    # 38) P2-4: readable tiny p-values and threshold transparency.
+    from pm_science.nucleation import nucleation_analyze
+
+    nuc_times = [1.0, 2.0, 3.0, 4.0, 5.0]
+    nuc = nucleation_analyze(
+        ["ref"] * 5 + ["fast"] * 5,
+        nuc_times + nuc_times,
+        [1.0, 2.001, 3.0, 4.001, 5.0] + [2.0, 4.001, 6.0, 8.001, 10.0],
+    )
+    nuc_comp = nuc["comparisons"][0]
+    checks["nucleation_pvalue_formatted_and_thresholds"] = (
+        nuc_comp["growthDiffPValueFormatted"] is not None
+        and nuc_comp["growthDiffPValue"] is not None and nuc_comp["growthDiffPValue"] < 1e-6
+        and nuc_comp["growthDiffPValueFormatted"] == "<1e-6"
+        and nuc["summary"]["thresholds"]["growthChangeFraction"] == 0.1
+        and isinstance(nuc["summary"]["significantButWithinThreshold"], list)
+    )
+
+    # 39) P2-5: report lint flags un-evidenced gaps and uncited narrative numbers.
+    from pm_science.report import lint_payload
+
+    lint_warnings = lint_payload({
+        "title": "T",
+        "sections": [{"heading": "H", "narrative": "Tg = 66.1 °C without a citation"}],
+        "gaps": ["no t1/2"],
+    })
+    checks["report_lint_flags_gap_and_uncited_numbers"] = (
+        len(lint_warnings) >= 2
+        and any("checkedColumns" in warning for warning in lint_warnings)
+        and any("EV-" in warning for warning in lint_warnings)
+        and any("no verdict" in warning for warning in lint_warnings)
+    )
+
+    # 39b) Report verdict: Markdown ends with VERDICT: … and HTML carries the card.
+    verdict_payload = {
+        "title": "T",
+        "verdict": "PARTIAL",
+        "sections": [{"heading": "H", "narrative": "Tg = 66.1 °C (EV-1-aaaa)."}],
+    }
+    with tempfile.TemporaryDirectory() as verdict_dir:
+        verdict_render = render_report(verdict_payload, verdict_dir, "verdict")
+        verdict_md = Path(verdict_render["markdownPath"]).read_text(encoding="utf-8")
+        verdict_html = Path(verdict_render["htmlPath"]).read_text(encoding="utf-8")
+    verdict_lines = [line for line in verdict_md.splitlines() if line.strip() != ""]
+    checks["report_verdict_last_line_and_lint"] = (
+        verdict_lines[-1] == "VERDICT: PARTIAL"
+        and "VERDICT: PARTIAL" in verdict_html
     )
 
     exit_code = check(checks)

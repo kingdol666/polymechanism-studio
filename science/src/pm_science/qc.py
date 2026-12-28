@@ -20,6 +20,15 @@ __all__ = ["qc_series", "KIND_RULES"]
 KIND_RULES: dict[str, dict[str, object]] = {
     "dsc": {"range": (-150.0, 600.0), "direction": "up", "min_points": 100,
             "x_name": "temperature (°C)"},
+    # Isothermal DSC exports hold temperature near a setpoint and sweep TIME;
+    # QC must judge the time axis (monotonic, uniform) rather than a jittering
+    # near-constant temperature column.
+    "dsc_iso": {"range": (0.0, 100000.0), "direction": "up", "min_points": 20,
+                "x_name": "time (min)"},
+    # POM spherulite-radius tables hold only a handful of time points (a few
+    # may be dropped as corrupted Excel times) with a non-uniform time grid.
+    "sgr_table": {"range": (0.0, 100000.0), "direction": "up", "min_points": 3,
+                  "x_name": "time (min)", "irregular_sampling": True},
     "tensile": {"range": (0.0, 10.0), "direction": "up", "min_points": 20,
                 "x_name": "strain (mm/mm)"},
     "rheology": {"range": (1e-8, 1e9), "direction": "both", "min_points": 8,
@@ -36,8 +45,11 @@ KIND_RULES: dict[str, dict[str, object]] = {
                "x_name": "q (nm⁻¹)", "strict_direction": True},
     "tga": {"range": (-150.0, 1200.0), "direction": "up", "min_points": 20,
             "x_name": "temperature (°C)", "allow_duplicates": True},
+    # DMA temperature ramps use variable dwell steps (e.g. 0.1/0.5/1 °C near
+    # transitions); irregular spacing is acquisition behaviour, not bad data.
     "dma": {"range": (-150.0, 500.0), "direction": "up", "min_points": 20,
-            "x_name": "temperature (°C)", "allow_duplicates": True},
+            "x_name": "temperature (°C)", "allow_duplicates": True,
+            "irregular_sampling": True},
     "generic": {"range": None, "direction": "both", "min_points": 8,
                 "x_name": "x"},
 }
@@ -116,15 +128,25 @@ def qc_series(
             gaps = int(np.sum(np.abs(spacing) > 3.0 * step))
             duplicates = int(np.sum(spacing == 0))
             measure = "log10 步长" if log_axis else "步长"
+            irregular = bool(rule.get("irregular_sampling", False))
             # Real instrument amplitude sweeps often mix decades unevenly;
             # a log sweep with CV up to ~0.8 is still a valid acquisition.
-            pass_cv, warn_cv = (0.8, 1.2) if log_axis else (0.25, 0.5)
+            # DMA temperature ramps also vary dwell steps by design.
+            if log_axis:
+                pass_cv, warn_cv = 0.8, 1.2
+            elif irregular:
+                pass_cv, warn_cv = 1.0, 1.5
+            else:
+                pass_cv, warn_cv = 0.25, 0.5
             add("sampling", _PASS if cv < pass_cv else (_WARN if cv < warn_cv else _FAIL),
                 round(cv, 3), f"<{pass_cv} pass / <{warn_cv} warn",
                 f"{measure}中位 {step:.6g} {axis}，变异系数 {cv:.2f}，间隙 {gaps} 个")
             add("duplicates", _PASS if duplicates == 0 else _WARN,
                 duplicates, 0, f"{duplicates} 个重复 {axis} 点")
-            if gaps:
+            if gaps and irregular:
+                add("gaps", _PASS, gaps, "informational",
+                    f"{gaps} 处步长变化 >3× 中位{measure}（DMA 变步长采集属正常）")
+            elif gaps:
                 add("gaps", _WARN, gaps, 0, f"{gaps} 处采样间隙 >3× 中位{measure}")
         else:
             add("sampling", _FAIL, 0.0, ">0", f"{axis} 无有效步长")

@@ -53,4 +53,18 @@ describe('domain classifier', () => {
     expect(result.needsConfirmation).toBe(true)
     expect(result.question).toContain('domains/<id>/domain.json')
   })
+
+  it('breaks equal scores by priority and names every close contender', () => {
+    const shared = ['结晶度', '双折射', '拉伸']
+    const older = { ...config('pla-old', '旧域', shared), priority: 0 }
+    const sibling = { ...config('pla-v2', '同胞域', shared), priority: 1 }
+    const newer = { ...config('pla-r2', '新域', shared), priority: 5 }
+    const result = routeDomains('结晶度和双折射与拉伸的关系', [older, sibling, newer])
+    expect(result.alternatives.map(entry => entry.id)).toEqual(['pla-r2', 'pla-v2', 'pla-old'])
+    expect(result.alternatives.map(entry => entry.priority)).toEqual([5, 1, 0])
+    expect(result.needsConfirmation).toBe(true)
+    expect(result.question ?? '').toContain('新域')
+    expect(result.question ?? '').toContain('同胞域')
+    expect(result.question ?? '').toContain('旧域')
+  })
 })

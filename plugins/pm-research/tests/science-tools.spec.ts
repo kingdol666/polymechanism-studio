@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { PmResearchEngine } from '../src/service.ts'
-import { registerScienceTools } from '../src/tools-science.ts'
+import { checkClaimSupport, registerScienceTools } from '../src/tools-science.ts'
 
 interface RegisteredTool {
   readonly name: string
@@ -187,5 +187,79 @@ describe('science tools', () => {
     expect(extracted.ok).toBe(true)
     expect(extracted.data?.recorded).toHaveLength(2)
     expect(await engine.queryEvidence(project.id)).toHaveLength(2)
+  })
+
+  it('analyzes isothermal Integral(%) data, preflights DSC mass, and infers TGA time units', async () => {
+    const root = await tempRoot()
+    const engine = PmResearchEngine.open(join(root, 'pm'))
+    const project = await engine.createProject({ title: 'ISO', question: 't1/2', domain: 'generic-polymer' }, 'test')
+    const dir = join(root, 'data')
+    await mkdir(dir, { recursive: true })
+    const isoLines = ['temperature_C,time_min,heat_flow_mW_per_mg,integral_pct']
+    for (let i = 0; i < 181; i += 1) {
+      const time = 30 + (90 * i) / 180
+      const relSeconds = (time - 30) * 60 + 1
+      const conversion = 100 * (1 - Math.exp(-(Math.LN2 / (15 * 60) ** 2.2) * relSeconds ** 2.2))
+      isoLines.push(`${(135 + 0.01 * Math.sin(i)).toFixed(4)},${time.toFixed(4)},0.04,${conversion.toFixed(6)}`)
+    }
+    await writeFile(join(dir, 'iso.csv'), `${isoLines.join('\n')}\n`, 'utf8')
+    const tools = register(engine)
+    const exec = execFor(root, 'polymer-scientist')
+    const iso = await tools.get('pm_isothermal_crystallization_analyze')!.execute({
+      projectId: project.id,
+      dataPath: 'data/iso.csv',
+    }, exec) as { ok: boolean; data?: { analysis: { n: number; halfTimeMin: number; r2: number }; evidence: { id: string } } }
+    expect(iso.ok, JSON.stringify(iso)).toBe(true)
+    expect(iso.data?.analysis.halfTimeMin).toBeCloseTo(15, 0)
+    expect(iso.data?.analysis.n).toBeCloseTo(2.2, 1)
+    expect(iso.data?.analysis.r2).toBeGreaterThan(0.999)
+    expect(iso.data?.evidence.id).toMatch(/^EV-/u)
+
+    await writeDsc(root)
+    const dscMissing = await tools.get('pm_dsc_analyze')!.execute({
+      projectId: project.id,
+      dataPath: 'data/dsc.csv',
+      heatFlowUnit: 'mW/mg',
+      heatingRateCPerMin: 10,
+      polymer: 'pla',
+    }, exec) as { ok: boolean; error?: { code: string; requiredExample?: { sampleMassMg: number } } }
+    expect(dscMissing.ok).toBe(false)
+    expect(dscMissing.error?.code).toBe('INVALID_ARGUMENT')
+    expect(dscMissing.error?.requiredExample?.sampleMassMg).toBe(5)
+
+    const tgaLines = ['temperature_C,mass_percent,time_min']
+    for (let i = 0; i < 800; i += 1) {
+      const temp = 30 + (700 * i) / 799
+      const mass = 100 / (1 + Math.exp((temp - 400) / 12)) + 40
+      tgaLines.push(`${temp.toFixed(3)},${mass.toFixed(4)},${((temp - 30) / 10).toFixed(4)}`)
+    }
+    await writeFile(join(dir, 'tga.csv'), `${tgaLines.join('\n')}\n`, 'utf8')
+    const tga = await tools.get('pm_tga_analyze')!.execute({
+      projectId: project.id,
+      dataPath: 'data/tga.csv',
+      temperatureColumn: 'temperature_C',
+      massColumn: 'mass_percent',
+      timeColumn: 'time_min',
+      heatingRateCPerMin: 10,
+    }, exec) as {
+      ok: boolean
+      data?: {
+        analysis: {
+          conditions: { timeUnit: string; timeUnitInferred: boolean; timeUnitSource: string }
+          dtgPercentPerMin: number
+        }
+      }
+    }
+    expect(tga.ok, JSON.stringify(tga)).toBe(true)
+    expect(tga.data?.analysis.conditions.timeUnit).toBe('min')
+    expect(tga.data?.analysis.conditions.timeUnitInferred).toBe(true)
+    expect(tga.data?.analysis.conditions.timeUnitSource).toBe('inferredFromColumn')
+    expect(Math.abs((tga.data?.analysis.dtgPercentPerMin ?? 0) - 20.7)).toBeLessThan(2)
+  }, 60_000)
+
+  it('flags claimSupport numbers that do not match the analysis payload', () => {
+    const result = { onsetC: 332.892, tdC: 369.996, steps: [{ lossPercent: 71.2 }] }
+    expect(checkClaimSupport('TGA onset 332.9 °C, Td 370.0 °C', result).mismatchedTokens).toEqual([])
+    expect(checkClaimSupport('TGA onset 345.0 °C, Td 380.0 °C', result).mismatchedTokens).toEqual(['345.0', '380.0'])
   })
 })

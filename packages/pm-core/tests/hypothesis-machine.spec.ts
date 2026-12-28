@@ -61,6 +61,25 @@ describe('hypothesis machine', () => {
     expect(verdict).toMatchObject({ legal: false, reason: expect.stringContaining('not legal') })
   })
 
+  it('returns the shortest legal path for an illegal jump', () => {
+    const verdict = attemptHypothesisMove({
+      from: 'proposed',
+      to: 'refuted',
+      rationale: 'try to refute directly',
+      evidence: [strongRefute, strongSupport],
+      actor: 'polymer-scientist',
+      at: '2026-11-20T00:00:00.000Z',
+      discriminatingTest: test,
+    })
+    expect(verdict.legal).toBe(false)
+    if (!verdict.legal) {
+      expect(verdict.reason).toContain('legal path')
+      expect(verdict.detail?.kind).toBe('illegal-transition')
+      expect(verdict.detail?.legalPathToTarget).toEqual(['proposed', 'conditional', 'under_test', 'refuted'])
+      expect(verdict.detail?.allowed).toEqual(['conditional', 'archived'])
+    }
+  })
+
   it('rejects archived as a source state', () => {
     const verdict = move({ from: 'archived' })
     expect(verdict).toMatchObject({ legal: false })

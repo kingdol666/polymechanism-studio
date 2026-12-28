@@ -106,9 +106,10 @@ pm_hypothesis_transition
   //  supported/refuted 需 ≥2 证据(≥1 strong) + 判别实验 + Gate 通过，否则 GATE_BLOCKED
   returns: { hypothesisId, from, to, gate }
 
-pm_hypothesis_list
-  parameters: { projectId:{type:'string',required:true}, status:{type:'string'} }
-  returns: { items: HypothesisSummary[] }
+pm_hypothesis_query
+  parameters: { projectId:{type:'string',required:true},
+                status:{type:'string',enum:['proposed','conditional','under_test','supported','refuted','archived']} }
+  returns: { items: Hypothesis[], total, byStatus:Record<status,number> }   // 只读状态机视图，收尾核对/报告引用用
 ```
 
 ### 2.4 机理图谱
@@ -327,9 +328,11 @@ pm_experiment_plan
 
 ```ts
 pm_knowledge_query
-  parameters: { question:{type:'string',required:true}, projectId:{type:'string'},
-                scope:{type:'string',enum:['global','project','agent']}, limit:{type:'integer'} }
-  returns: { cards:CardSummary[], edges:EdgeSummary[], missing:string[] }
+  parameters: { scope:{type:'string',enum:['global','project','agent']},
+                status:{type:'string',enum:['pending','approved','rejected','superseded']},
+                projectId:{type:'string'},   // 只返回回链到该项目的卡（scope=project 时建议传）
+                domain:{type:'string'} }     // 只返回该领域的卡
+  returns: { items: KnowledgeCard[], total }
 
 pm_knowledge_propose
   parameters: {
@@ -574,6 +577,7 @@ interface PmScience   { caeRun(i); caeStudy(i); opticsAnalyze(i); characterizati
 | pm_evidence_query/verify | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | pm_hypothesis_propose | ✓ | ✓ | — | ✓ | — | — |
 | pm_hypothesis_transition | ✓ | — | — | — | — | — |
+| pm_hypothesis_query | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | pm_mechanism_query | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | pm_mechanism_propose_edge | ✓ | ✓ | — | — | — | — |
 | pm_mechanism_import_seed | ✓ | — | — | — | — | — |

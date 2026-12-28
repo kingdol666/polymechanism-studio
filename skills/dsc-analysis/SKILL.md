@@ -18,6 +18,8 @@ metadata:
 ## 步骤
 
 1. `pm_dsc_analyze`：dataPath + temperatureColumn/heatFlowColumn + polymer（查 ΔHm0 表：pe/pp/pet/pla/pva/pa6/pcl/pvdf…，可 deltaH0Jg 覆盖）+ heatingRateCPerMin + sampleMassMg + endothermSign。
+   - `heatFlowUnit=mW/mg` 或 `W/g` 时 `sampleMassMg` 条件必填；缺了会直接返回 INVALID_ARGUMENT + requiredExample，按示例补参后一次成功。
+   - 积分窗与基线可显式覆写：`meltingWindowC:[lo,hi]`、`coldCrystallizationWindowC:[lo,hi]`、`baselineMode:'robust_quadratic'|'linear'`；工具返回 `windowsUsed`、`baselineUsed`、`baselineSensitivity`（线性 vs 二次基线 ΔHm 差 %）。自动窗与文献宽窗差异大时，双口径报告并注明主口径。
 2. 解读：
    - Tg = 台阶中点（midpoint），不是外推起始；报告 onset/end 供审计。
    - Tm = 熔融峰温；ΔHm = 峰面积/速率/质量；Xc = ΔHm/ΔHm0。
