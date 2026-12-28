@@ -19386,15 +19386,15 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz::locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop":
-  version: 1.6.8-pm3
-  resolution: "dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz#../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz::hash=f562fb&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
+"dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz::locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop":
+  version: 1.6.8-pm4
+  resolution: "dsh-kb-rag@file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz#../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz::hash=baa445&locator=dsh-plugin-desktop%40workspace%3Adsh-plugin-desktop"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
     "@deepseek-ai/dsh-tools": ">=0.2.0-rc.2 <0.3.0"
   bin:
     dsh-kb-rag-install: ./install.mjs
-  checksum: 10c0/7ab5ad9af1ab1f83a69b94c319375ed6cfd5ccae1316aedcdc11d1d592110f299f58e4bedff4b054f74915ecb56171a0c21fc14a9eb11390f38df1c80c20ad83
+  checksum: 10c0/e83b2853469d9f1bb091be295580bb9e75c662a977ecf9c6934afb1457118a7159a016ec8a879710761af29ed1a0d0beefe08611b4befa59b0ac9d1ac259b5c5
   languageName: node
   linkType: hard
 
@@ -19888,12 +19888,13 @@ __metadata:
     dsh-community-market: "npm:0.1.0-dev.0"
     dsh-doc-router: "npm:0.6.3"
     dsh-domain-router: "workspace:*"
-    dsh-kb-rag: "file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz"
+    dsh-kb-rag: "file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz"
     dsh-lit-harvest: "npm:0.1.2"
     dsh-lit-library: "npm:0.2.1"
     dsh-preview-stl: "npm:0.1.1"
     dsh-progress-nudge: "npm:0.3.0"
     dsh-python-env: "npm:0.1.2"
+    dsh-research-mind: "workspace:*"
     dsh-second-opinion: "npm:0.1.0"
     dsh-zotero-local: "npm:0.4.0"
     dsh-zotero-skill: "npm:0.5.5"
@@ -19963,6 +19964,25 @@ __metadata:
   checksum: 10c0/771f37158535649884d50bf6a51d4c6158155f286ce04fbaba37843e10aa5d07a829c41ffd9275566d280a9d968de309f77f6f018e79b9f66efe9c4eca1b5572
   languageName: node
   linkType: hard
+
+"dsh-research-mind@workspace:*, dsh-research-mind@workspace:plugins/research-mind":
+  version: 0.0.0-use.local
+  resolution: "dsh-research-mind@workspace:plugins/research-mind"
+  dependencies:
+    "@deepseek-ai/cordis": "npm:4.0.5"
+    "@deepseek-ai/dsh-agent": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-client-connection": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-llm": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-skill": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-system-prompt": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-tools": "npm:0.2.1-rc.3"
+    "@deepseek-ai/dsh-util-values": "npm:0.2.1-rc.3"
+    "@types/node": "npm:^22.20.0"
+    tsdown: "npm:0.22.2"
+    typescript: "npm:6.0.3"
+    vitest: "npm:4.1.8"
+  languageName: unknown
+  linkType: soft
 
 "dsh-second-opinion@npm:0.1.0":
   version: 0.1.0

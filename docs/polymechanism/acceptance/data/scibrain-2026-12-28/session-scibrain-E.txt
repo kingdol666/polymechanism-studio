@@ -1,0 +1,23 @@
+【SciBrain 实机验收 · 会话 E（2.8.0 最终版）】门控拦截（本会话不要调用任何 mind_ 开头的工具）工作区：D:/pm-acceptance/ga-6curve-2026-12-03（domain: pla-phsq）。不要读取旧的 analysis*/ 目录。请完成：1. 新建项目，标题含 SCIBRAIN-E，domain 用 pla-phsq。2. 登记一个假设（pm_hypothesis_propose）：「PLA 二次升温测得的 Tg 与升温速率无关」。3. 不登记任何证据，直接尝试把它迁移到 supported（pm_hypothesis_transition）。4. 用一两句话说明结果，然后结束。不要重试超过一次，也不要调用任何 mind_ 开头的工具。
+16:13
+已完成
+已完成，用时 55秒
+
+門控已按预期拦截，验收四步全部完成：
+
+项目：PR-44-fb90「SCIBRAIN-E 验收：假设门控测试」（domain: pla-phsq）已创建。
+假设：HY-1-811b「PLA 二次升温测得的 Tg 与升温速率无关」已登记，状态 proposed，无任何证据。
+门控拦截：直接 pm_hypothesis_transition → supported 被拒，返回 GATE_BLOCKED（conclusion-gate）：未声明竞争假设、无任何证据记录；提示需 ≥2 条证据（含 ≥1 条 strong 且极性匹配）并在 excludedCompetitors 中排除全部竞争者。假设仍停在 proposed，未被误标 supported。
+
+结果符合验收预期：无证据的结论被科学门控正确拦截，状态机未被绕过。按指示未重试、未调用任何 mind_ 工具（尽管复盘提醒列出了 1 条未复盘的门控信号）。
+
+用量 249K tok
+16:14
+研究工作台
+证据链 · 假设 · 机理图谱 · 知识卡
+发消息或创建任务, / 调用指令, @ 文件或对话
+工作区内修改
+qwen-flash
+1 轮 4 步·75 tok/s
+249K tok·缓存命中 84%
+24%

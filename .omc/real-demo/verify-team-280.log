@@ -1,0 +1,20 @@
+[kb-rag] static tools registered (v1.6.8-pm3): kb_ingest / kb_search / kb_rag / kb_zotero / kb_dedup / kb_clear / kb_fetch / kb_scope / kb_stats / kb_status
+[kb-rag] ready (v1.6.8-pm3): 10 tools + /kb command
+[kb-rag] Python dependencies OK
+verify-agent-team: global tools 138
+verify-agent-team: strict DOMAIN_REQUIRED rejection ok
+[dsh-research-mind] scibrain: seeded 12 prior-knowledge unit(s)
+verify-agent-team: mechanism screening ok best=H1 ranking=H1>H2 survivors=H1 eliminated=H2
+verify-agent-team: polymer-scientist -> literature preset=polymer-literature tools=43
+verify-agent-team: polymer-physicist -> characterization preset=polymer-characterization tools=39
+verify-agent-team: polymer-characterization -> modeler preset=polymer-modeler tools=33
+verify-agent-team: polymer-modeler -> physicist preset=polymer-physicist tools=40
+verify-agent-team: polymer-literature -> reviewer preset=polymer-reviewer tools=22
+verify-agent-team: polymer-reviewer -> characterization preset=polymer-characterization tools=39
+verify-agent-team: forbidden calls denied (3)
+verify-agent-team: scientist session tools 168
+[kb-rag] using KB_RAG_PYTHON=C:\Users\87287\.pmstudio\kb-rag-venv\Scripts\python.exe
+[kb-rag] scope question failed: UserQuestionError: human interaction requires the exact live calling agent when an agent is supplied
+verify-agent-team: six-preset delegation matrix, expert tool isolation and real chain passed
+verify-agent-team: warning: temp home cleanup failed: EPERM, Permission denied: \\?\C:\Users\87287\AppData\Local\Temp\dsh-desktop-agent-team-ALV3r9 '\\?\C:\Users\87287\AppData\Local\Temp\dsh-desktop-agent-team-ALV3r9'
+verify-agent-team: warning: host dispose timed out

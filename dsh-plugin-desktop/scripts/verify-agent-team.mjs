@@ -649,15 +649,15 @@ try {
     }
     return String(outcome.error?.message ?? outcome.error?.code ?? 'denied')
   }
-  requireTool('literature', ['kb_search', 'kb_rag', 'pm_kb_note', 'zotero_search', 'lit_search', 'doc_route', 'domain_route', 'domain_scope', 'domain_recall', 'domain_remember'])
+  requireTool('literature', ['kb_search', 'kb_rag', 'pm_kb_note', 'zotero_search', 'lit_search', 'doc_route', 'domain_route', 'domain_scope', 'domain_recall', 'domain_remember', 'mind_recall', 'mind_reflect', 'mind_learn', 'mind_source'])
   forbidTool('literature', ['pm_sim_flory_huggins', 'pm_sim_md_run', 'delegate_agent', 'write', 'zotero_note', 'zotero_highlight', 'cognition_context', 'cognition_recall', 'cognition_remember'])
-  requireTool('reviewer', ['pm_gate_check', 'pm_evidence_verify', 'kb_search', 'ask_advisor', 'domain_route', 'domain_scope', 'domain_recall'])
+  requireTool('reviewer', ['pm_gate_check', 'pm_evidence_verify', 'kb_search', 'ask_advisor', 'domain_route', 'domain_scope', 'domain_recall', 'mind_recall', 'mind_reflect', 'mind_review', 'mind_synthesize'])
   forbidTool('reviewer', ['write', 'pm_hypothesis_transition', 'delegate_agent', 'pm_sim_md_run', 'zotero_note', 'domain_remember', 'cognition_context', 'cognition_recall', 'cognition_remember'])
-  requireTool('characterization', ['pm_waxs_pro', 'pm_evidence_record', 'pyenv_discover', 'domain_route', 'domain_remember'])
+  requireTool('characterization', ['pm_waxs_pro', 'pm_evidence_record', 'pyenv_discover', 'domain_route', 'domain_remember', 'mind_recall', 'mind_reflect', 'mind_learn'])
   forbidTool('characterization', ['pm_sim_md_run', 'delegate_agent', 'cognition_context', 'cognition_recall', 'cognition_remember'])
-  requireTool('physicist', ['pm_hypothesis_propose', 'pm_mechanism_screen', 'pm_sim_flory_huggins', 'domain_route', 'domain_remember'])
+  requireTool('physicist', ['pm_hypothesis_propose', 'pm_mechanism_screen', 'pm_sim_flory_huggins', 'domain_route', 'domain_remember', 'mind_recall', 'mind_reflect', 'mind_learn'])
   forbidTool('physicist', ['delegate_agent', 'write', 'cognition_context', 'cognition_recall', 'cognition_remember'])
-  requireTool('modeler', ['pm_sim_flory_huggins', 'pm_mechanism_screen', 'pm_sim_md_run', 'pyenv_create', 'domain_route', 'domain_remember'])
+  requireTool('modeler', ['pm_sim_flory_huggins', 'pm_mechanism_screen', 'pm_sim_md_run', 'pyenv_create', 'domain_route', 'domain_remember', 'mind_recall', 'mind_reflect', 'mind_learn'])
   forbidTool('modeler', ['delegate_agent', 'cognition_context', 'cognition_recall', 'cognition_remember'])
   const forbidden = [
     await expectDenied('literature', 'pm_sim_flory_huggins'),

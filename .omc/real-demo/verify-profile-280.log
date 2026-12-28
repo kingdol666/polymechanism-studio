@@ -1,0 +1,6 @@
+[kb-rag] static tools registered (v1.6.8-pm3): kb_ingest / kb_search / kb_rag / kb_zotero / kb_dedup / kb_clear / kb_fetch / kb_scope / kb_stats / kb_status
+[kb-rag] ready (v1.6.8-pm3): 10 tools + /kb command
+[kb-rag] Python dependencies OK
+[dsh-research-mind] scibrain: seeded 12 prior-knowledge unit(s)
+verify-profile-boot: Creator, plugin manager and two Profile HMR generations passed
+VERIFY_PROFILE_EXIT=0

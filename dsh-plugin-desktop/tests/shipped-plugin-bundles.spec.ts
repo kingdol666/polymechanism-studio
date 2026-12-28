@@ -45,6 +45,7 @@ describe('desktop shipped plugin bundles', () => {
       'dsh-agent-skill',
       '@bushizhanghan/dsh-context-budget',
       'dsh-domain-router',
+      'dsh-research-mind',
       'dsh-doc-router',
       'dsh-python-env',
       'dsh-second-opinion',
@@ -65,6 +66,7 @@ describe('desktop shipped plugin bundles', () => {
     expect(bundles).toContain('dsh-agent-skill')
     expect(bundles).toContain('@bushizhanghan/dsh-context-budget')
     expect(bundles).toContain('dsh-domain-router')
+    expect(bundles).toContain('dsh-research-mind')
     expect(bundles).toContain('dsh-zotero-local')
     expect(bundles).toContain('dsh-lit-harvest')
     expect(bundles).toContain('dsh-doc-router')

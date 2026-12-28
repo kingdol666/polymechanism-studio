@@ -1,0 +1,21 @@
+【SciBrain 实机验收 · 会话 B】同类 DSC 任务：复用经验 + 判别实验设计工作区：D:/pm-acceptance/ga-6curve-2026-12-03（domain: pla-phsq）。不要读取旧的 analysis*/ 目录。数据：data/dsc_PLA_AM_h2.csv（DSC 第二次升温）。请完成：1. 新建项目，标题含 SCIBRAIN-B，domain 用 pla-phsq。2. 用 delegate_agent 把 DSC 分析委派给表征专家（characterization）完成：给出 Tg、Tm、ΔHm 与结晶度（PLA），登记证据。参数由专家自己决定。3. 用 pm_experiment_plan 为「升温速率对 Tm 的影响」设计一个判别实验（至少 3 个速率水平，每组 n≥3）。4. 结束前调用 mind_reflect() 检查本会话的学习信号并按需沉淀；如果用到了 SciBrain 的经验/范式，用 mind_apply 记录效果（确有帮助标 outcome="helped"）。5. 最后用 5 行以内汇报：关键数值（带单位）、实验设计要点，并明确说明本次是否用到了之前会话沉淀到 SciBrain 的经验（引用 id；没有就写没有）。
+02:29
+已完成
+已完成，用时 3分58秒
+项目 PR-37-b613（SCIBRAIN-B，domain pla-phsq）；证据 EV-2-8420（characterization 用 pm_dsc_analyze 落库，QC PASS 8/8）。
+数值（PLA AM 第二次升温，β=10 °C/min 为显式假设、m=1.0 mg）：Tg=60.9 °C（台阶中点，58.8–63.1）、冷结晶 Tcc=96.9 °C、Tm=176.9 °C、ΔHm=53.1 J/g（ΔHcc=23.7 J/g，净值 29.5 J/g）、Xc=31.5 %（ΔHm0=93.6 J/g，工具内置表；线性基线口径 −12.4 % → Xc 敏感带 27.6–31.5 %）。
+判别实验（EV-1-8705）：单因素 5/10/20 °C/min × n=4/组＝12 次，响应 Tm_peak，可检效应 2.5 °C（σ=0.6 °C，α=0.05，power=0.8，seed=20261228，按运行日+批次配组）；H1 判据「Tm 随 β 单调升 ≥2.5 °C 而 ΔHm/Xc 不变」对 H2「位移<1 °C 且 Xc 显著变」。
+SciBrain 复用：有——直接沿用上一会话沉淀的 EX-4-b416（mW/mg 必给 sampleMassMg，据此从 provenance 取 1.0 mg）、EX-5-3882（Tg 取中点／ΔHm0 注明来源／跨 β 不可比 → 才立 β 矩阵实验）、PD-3-21b8（四要素），三者已 mind_apply(outcome="helped")；分析一次通过、零 INVALID_ARGUMENT。
+本次新沉淀（candidate，待 reviewer 审批）：EX-12-30c8 子代理结果只能靠完成通知取回（job_output 不认 delegate id）、EX-13-1d8e 派单前按子代理白名单写要求（characterization 无 pm_data_qc/send_message）；mind_reflect 的 6 条信号已全部标记复盘。
+用量 2.6M tok
+02:33
+研究工作台
+证据链 · 假设 · 机理图谱 · 知识卡
+任务
+5 已完成
+发消息或创建任务, / 调用指令, @ 文件或对话
+工作区内修改
+qwen-flash
+1 轮 35 步·66 tok/s
+2.6M tok·缓存命中 97%
+34%

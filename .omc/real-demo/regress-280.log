@@ -1,0 +1,37 @@
+--- start 05:46:29
+=== plugin_vitest
+[2m Test Files [22m [1m[32m13 passed[39m[22m[90m (13)[39m
+[2m      Tests [22m [1m[32m91 passed[39m[22m[90m (91)[39m
+plugin_vitest_EXIT=0
+=== plugin_tsc
+TSC_OK
+plugin_tsc_EXIT=0
+=== pm_research_vitest
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+[41m[1m FAIL [22m[49m tests/waxspro-tools.spec.ts[2m > [22mwaxs pro pipeline tools[2m > [22mfits bounded crystal
+[31m[1mAssertionError[22m: {"ok":false,"error":{"code":"SCIENCE_TOOL_FAILED","message":"science process exited 1: Ope
+[2m Test Files [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m19 passed[39m[22m[90m (20)[39m
+[2m      Tests [22m [1m[31m1 failed[39m[22m[2m | [22m[1m[32m76 passed[39m[22m[90m (77)[39m
+pm_research_vitest_EXIT=0
+=== pm_research_tsc
+TSC_OK
+pm_research_tsc_EXIT=0
+=== pm_core_vitest
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m34 passed[39m[22m[90m (34)[39m
+pm_core_vitest_EXIT=0
+=== domain_router_vitest
+[2m Test Files [22m [1m[32m7 passed[39m[22m[90m (7)[39m
+[2m      Tests [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+domain_router_vitest_EXIT=0
+=== science_selftest
+{"summary": {"waxs_crystallinity_recovered": true, "waxs_pro_airremove_k": true,
+science_selftest_EXIT=0
+=== golden
+GOLDEN SUMMARY 15/15 passed
+golden_EXIT=0
+=== desktop_focused
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m192 passed[39m[22m[90m (192)[39m
+desktop_focused_EXIT=0
+--- done 05:47:34

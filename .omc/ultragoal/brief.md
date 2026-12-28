@@ -1,19 +1,22 @@
-# PolyMechanism Studio — 实施 Brief（ultragoal 源）
+# SciBrain（科学家大脑）— 学习闭环补全 + ustc 实机验证（2026-12-28）
 
-依据 `docs/polymechanism/08-实施计划与里程碑.md`。目标：把 PolyMechanism Studio 做成**真正可投入使用的高分子科研专家智能体工作台**。
+目标：把 Research Mind 插件升级为 SciBrain：让六专家科研智能体在执行任务过程中**自动捕获学习信号 → 复盘沉淀 → 自动联想运用 → 强化/修正 → 凝练为技能**，
+形成"像科学家一样在探索与实践中积累经验并用于实践"的知识网络大脑；并用应用内 ustc 模型（provider ustc / qwen-flash）跑通真实案例，验证能否正确投入使用并真实产生效果。
 
-四项已定决策：
-1. 知识网络 = 复用通用记忆插件 + 自研 Polymer Mechanism Graph 与 RSI 晋升回路。
-2. 文献 = dsh-kb-rag（检索/RAG）+ dsh-zotero-skill（精读/批注/证据对比）。
-3. 科学计算 = 对接用户既有 CAE/光学引擎（D:\belendermodels\oblique-biaxial-film-stretching-equipment）+ WAXS/FTIR/SAXS 表征分析；不做 LAMMPS。
-4. 前端 = 一步到位自建 Dockview 科研工作台（不依赖官方 dockkit 内部 API）。
+## 现状（起点）
+- 已有：dsh-research-mind 插件（5 类节点 source/paradigm/experience/concept/skill、candidate→active 状态机、Markdown vault、9 个 mind_* 工具、/api/pm-mind 路由、
+  桌面面板、技能凝练发布、usage 反馈、词法召回）；34 单测；六专家 persona/白名单/技能已接入。
+- 缺口：学习全靠 Agent 自觉调用 mind_learn；大脑不会自动"记住经历"；没有自动联想；没有复盘与信号级溯源；用户可见名称仍是"研究心智"。
+- 约束事实：pm-research 不发事件，结果只以工具信封出现（{ok:true,data} / {ok:false,error{code,message,hint,detail}}）；实机会话日志为 session.v4.jsonl.zstd。
 
-硬约束：
-- 不改 `deepseek-harness/` 子模块与 `vendor/`。
-- 第三方插件若 inject `client-runtime` 则不可用（0.2.1-rc.3 无此包）。
-- `defineTool` schema 不支持 min/max/pattern/anyOf，范围校验必须在 execute 内。
-- Skill 目录不递归，必须 `<root>/<name>/SKILL.md`。
-- 仅采纳 MIT / Apache-2.0 插件；AGPL 与无 license 一律不引入。
-- 遵循仓库根 `AGENT.md`（含前端风格约束）。
+## 本轮要交付
+1. 设计定稿：docs 13 增补 SciBrain 学习闭环架构（经历捕获 → 复盘巩固 → 自动联想 → 强化 → 凝练），与证据账本/知识卡/领域记忆的分工不变（经验不是证据）。
+2. 经历自动捕获：工具报错与纠错（失败→重试成功）、门控拦截、假设 supported/refuted、QC WARN/FAIL、经验被判 harmful、用户纠正线索 → 按会话写入 episode trace（append-only）。
+3. 复盘与联想：mind_reflect 输出未复盘信号摘要；mind_learn(signalIds) 建立经验←信号溯源并标记已复盘；工具纠错类信号自动生成程序性经验（candidate，去重合并）；
+   回合开始自动联想注入相关经验与未复盘提醒；先验知识种子（来自仓库已验证方法论技能，author=scibrain:seed）。
+4. 产品化：用户可见名称统一 SciBrain（包名/工具名/技能 id/API 路径保持稳定以免破坏已持久化 profile）；面板新增学习轨迹与学习统计；verify 脚本与测试同步；desktop build 通过。
+5. 实机：会话 A（ustc 模型，真实科研任务，产生学习）→ 会话 B（同类新任务，验证联想与运用）；取 vault/episode/usage/会话日志证据与截图；写验收文档。
+6. 质量门：ai-slop-cleaner + 全量回归 + code-review。
 
-验收基线：完成首个真实案例（PVA 斜拉薄膜取向—双折射机理判别），产出证据化报告；Dockview 工作台通过第 07 文档 §10 视觉与交互验收。
+## AGENT.md 红线
+不改 deepseek-harness/ 子模块与 vendor 运行时包；领域层零 DSH 依赖；Agent 无事实写权（经验≠证据）；兼容模式行为零覆盖；密钥不入库；产品名只来自产品标识常量；双语文案只在文案模块；新用户可见行为必须有测试。

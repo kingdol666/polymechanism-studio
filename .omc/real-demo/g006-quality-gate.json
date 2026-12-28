@@ -1,0 +1,27 @@
+{
+  "aiSlopCleaner": {
+    "status": "passed",
+    "evidence": "Report: .omc/real-demo/g006-ai-slop-report.md. Passes on the SciBrain change set (plugins/research-mind src+tests, dsh-plugin-desktop client mind, docs 13, presets): dead code deleted (REFLECTABLE_KINDS, currentDigest, rootOf, CorrectionPairing.awaiting, flat diffKeys, AuthArgs/COMMON_PARAMS, ctx.logger shim, duplicate oneLine); duplicates removed (markCited reused by learn, clearTimer shared, replaceFile extracted from vault+episodes, readUnits parsed once + distilUnits shared, procedural draft common fields spread once); error handling made explicit (every silent exit of consolidateRoot logs its reason; in-flight claim before the first await); tests reinforced (until() instead of fixed sleeps; one regression test per real-run defect). Behaviour locked before each pass."
+  },
+  "verification": {
+    "status": "passed",
+    "commands": [
+      "plugins/research-mind: npx vitest run -> 13 files / 91 tests passed (8 consecutive full-suite runs green); npx tsc --noEmit -p . -> 0 errors",
+      "plugins/pm-research: npx vitest run -> 20 files / 75 tests passed",
+      "dsh-plugin-desktop focused vitest (client-mind, agent-team-seed, shipped-plugin-bundles, preset-composition, package, profile, client-pm-studio, client-pm-workbench, client-literature) -> 9 files / 192 tests passed",
+      "dsh-plugin-desktop: corepack yarn build -> EXIT=0",
+      "corepack yarn verify:profile -> EXIT=0 (log shows '[dsh-research-mind] scibrain: seeded 12 prior-knowledge unit(s)')",
+      "corepack yarn verify:agent-team -> EXIT=0 (six-preset delegation matrix, expert tool isolation, real chain)",
+      "corepack yarn check:desktop-variants -> EXIT=0 (427 files aligned Next/Beta)",
+      "real app, dev Electron + CDP 9337, ustc/qwen-flash: session A (session-9cbdc223, polymer-scientist) -> EX-7 auto, EX-8/EX-9/CN-2 via mind_reflect+mind_learn; session B (root session-ce79cd41 + characterization subagent 9dc59c69) -> subagent mind_recall then mind_apply(helped) on A's EX-9-5cba/CN-2-2195, new EX-12/EX-13; session C5 (session-475746a6, no mind_ tool called) -> log 'scibrain: consolidated 3 unit(s) from 3 signal(s) via qwen-flash', EX-14/EX-15/EX-16 by scibrain:reflect",
+      "vault state read back from ~/.pmstudio/research-mind: 25 units (12 active seeds + 13 learned candidates), 7 episodes / 24 signals / 0 unreflected, usage 4 helped / 0 harmful",
+      "docs/polymechanism/acceptance/2026-12-28-scibrain-ustc-run.md + data/scibrain-2026-12-28/*.png + docs 13 §5/§12/§13 written"
+    ],
+    "evidence": ".omc/real-demo/g006-regression-final.log, g006-regression.log, drive-scibrain-{A,B,C5}.log, electron-main.log, session-scibrain-{A,B,C5}.txt"
+  },
+  "codeReview": {
+    "recommendation": "APPROVE",
+    "architectStatus": "CLEAR",
+    "evidence": "Two-axis review (Standards / Spec sub-agents, fresh contexts) plus a delta re-review after the fixes (Standards PASS, Spec PASS). Actionable findings all resolved with regression tests: model-supplied preset/actor tool arguments (privilege escalation / audit relabel) removed; consolidation race (in-flight guard, claim moved before the first await after the delta review) tested; states map pruned on agent/disposed, tested; JSDoc added; docs 13 aligned with code (§5 no preset/actor params, §12.2 idle trigger, §12.5 maxTokens 3000 / salvage / logging / per-answer cap, §12.6 association rule, §12.8 mind_reflect contract); stale evidence files rewritten; acceptance doc delivered. Judgement-call smells left with rationale (protocol paragraph repeated per persona in YAML with the full protocol in skills/research-mind/SKILL.md; pre-existing agent-team-seed upgrade-stage shape; client data.ts mirrors the HTTP contract; episode files not pruned, documented). Stable only per AGENT.md §7 fork-transition rule: beta mirror pending."
+  }
+}

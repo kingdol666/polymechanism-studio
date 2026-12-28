@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-desktop",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "PolyMechanism Studio: an AI research desktop composed as a DeepSeek Harness Cordis plugin (forked from DSH Desktop)",
   "desktopName": "dsh-desktop.desktop",
   "license": "MIT",
@@ -131,7 +131,7 @@
     }
   },
   "scripts": {
-    "build": "node ../scripts/prepare-science-libs.mjs && yarn workspace @polymechanism/pm-domain build && yarn workspace @polymechanism/pm-core build && yarn workspace pm-research build && yarn workspace dsh-domain-router build && node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" \"tsc -p tsconfig.json --emitDeclarationOnly\" \"tsc -p tsconfig.client.json --emitDeclarationOnly\"",
+    "build": "node ../scripts/prepare-science-libs.mjs && yarn workspace @polymechanism/pm-domain build && yarn workspace @polymechanism/pm-core build && yarn workspace pm-research build && yarn workspace dsh-domain-router build && yarn workspace dsh-research-mind build && node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" \"tsc -p tsconfig.json --emitDeclarationOnly\" \"tsc -p tsconfig.client.json --emitDeclarationOnly\"",
     "typecheck": "node ../scripts/run-parallel.mjs \"tsc -p tsconfig.native-ui.json --noEmit\" \"tsc -p tsconfig.tests.json --noEmit\" \"tsc -p tsconfig.tests.client.json --noEmit\"",
     "test": "vitest run",
     "verify:closure": "node --test scripts/runtime-closure.spec.mjs && node scripts/verify-runtime-closure.mjs",
@@ -354,12 +354,13 @@
     "dsh-community-market": "0.1.0-dev.0",
     "dsh-doc-router": "0.6.3",
     "dsh-domain-router": "workspace:*",
-    "dsh-kb-rag": "file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm3.tgz",
+    "dsh-kb-rag": "file:../vendor/dsh-kb-rag/dsh-kb-rag-1.6.8-pm4.tgz",
     "dsh-lit-harvest": "0.1.2",
     "dsh-lit-library": "0.2.1",
     "dsh-preview-stl": "0.1.1",
     "dsh-progress-nudge": "0.3.0",
     "dsh-python-env": "0.1.2",
+    "dsh-research-mind": "workspace:*",
     "dsh-second-opinion": "0.1.0",
     "dsh-zotero-local": "0.4.0",
     "dsh-zotero-skill": "0.5.5",

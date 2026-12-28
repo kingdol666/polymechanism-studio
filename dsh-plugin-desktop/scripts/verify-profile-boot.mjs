@@ -385,6 +385,16 @@ try {
     'domain_scope',
     'domain_remember',
     'domain_recall',
+    'mind_source',
+    'mind_learn',
+    'mind_recall',
+    'mind_reflect',
+    'mind_get',
+    'mind_apply',
+    'mind_update',
+    'mind_review',
+    'mind_synthesize',
+    'mind_stats',
   ]
   let toolSet = globalTools()
   const deadlineShippedTools = Date.now() + 20_000
@@ -414,6 +424,7 @@ try {
     'python-env',
     'doc-routing',
     'domain-routing',
+    'research-mind',
   ]
   const skillsDeadline = Date.now() + 15_000
   let skillNames = []

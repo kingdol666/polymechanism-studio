@@ -1,0 +1,11 @@
+# dsh-research-mind bundle patch: one host-only plugin row.
+#
+# SciBrain (the scientists' learning brain). The SciBrain page lives in the
+# desktop-owned client. This plugin owns the editable knowledge vault
+# (paradigms, experiences, concepts, skills, sources), the mind_* tools, the
+# automatic learning loop (signal capture, auto-learned lessons, reflection,
+# turn-start association, background consolidation), the published-skill
+# registration and the authenticated /api/pm-mind/* routes.
+- insert:
+    - id: research-mind
+      name: dsh-research-mind

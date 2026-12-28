@@ -1,0 +1,35 @@
+=== plugin vitest
+[2m Test Files [22m [1m[32m13 passed[39m[22m[90m (13)[39m
+[2m      Tests [22m [1m[32m89 passed[39m[22m[90m (89)[39m
+PLUGIN_TEST_EXIT=0
+=== plugin typecheck
+PLUGIN_TSC_EXIT=0
+=== pm-research vitest
+[2m Test Files [22m [1m[32m20 passed[39m[22m[90m (20)[39m
+[2m      Tests [22m [1m[32m75 passed[39m[22m[90m (75)[39m
+PM_TEST_EXIT=0
+=== desktop focused vitest
+[2m Test Files [22m [1m[32m9 passed[39m[22m[90m (9)[39m
+[2m      Tests [22m [1m[32m192 passed[39m[22m[90m (192)[39m
+DESKTOP_TEST_EXIT=0
+=== desktop build
+lib/native-ui/assets/button-RjGiFP_J.js                             180.98 kB │ gzip: 59.22 kB │ map: 541.68 kB
+
+[32m✓ built in 720ms[39m
+DESKTOP_BUILD_EXIT=0
+=== verify:profile
+[kb-rag] ready (v1.6.8-pm3): 10 tools + /kb command
+[kb-rag] Python dependencies OK
+[dsh-research-mind] scibrain: seeded 12 prior-knowledge unit(s)
+verify-profile-boot: Creator, plugin manager and two Profile HMR generations passed
+VERIFY_PROFILE_EXIT=0
+=== verify:agent-team
+[kb-rag] scope question failed: UserQuestionError: human interaction requires the exact live calling agent when an agent is supplied
+verify-agent-team: six-preset delegation matrix, expert tool isolation and real chain passed
+verify-agent-team: warning: temp home cleanup failed: EPERM, Permission denied: \\?\C:\Users\87287\AppData\Local\Temp\dsh-desktop-agent-team-OPIg4M '\\?\C:\Users\87287\AppData\Local\Temp\dsh-desktop-agent-team-OPIg4M'
+verify-agent-team: warning: host dispose timed out
+VERIFY_TEAM_EXIT=0
+=== check:desktop-variants
+verify-desktop-variants: 427 files are aligned between Next and Beta
+VARIANTS_EXIT=0
+=== DONE

@@ -1,0 +1,270 @@
+prepare-science-libs: already present (D:\codes\dsh_workspace\dsh-desktop\science\pylibs)
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\packages\pm-domain\tsdown.config.ts 
+ℹ [pm-domain] entry: src/index.ts
+ℹ [pm-domain] target: es2024
+ℹ [pm-domain] tsconfig: tsconfig.json
+ℹ Build start
+ℹ [pm-domain] lib\index.js       4.12 kB │ gzip: 1.77 kB
+ℹ [pm-domain] lib\index.js.map   6.92 kB │ gzip: 2.79 kB
+ℹ [pm-domain] lib\index.d.ts    11.35 kB │ gzip: 3.79 kB
+ℹ [pm-domain] 3 files, total: 22.39 kB
+✔ [pm-domain] Build complete in 1368ms
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\packages\pm-core\tsdown.config.ts 
+ℹ [pm-core] entry: src/index.ts
+ℹ [pm-core] target: es2024
+ℹ [pm-core] tsconfig: tsconfig.json
+
+ WARN  `external` is deprecated. Use `deps.neverBundle` instead.
+
+ℹ Build start
+ℹ [pm-core] lib\index.js      35.57 kB │ gzip: 10.30 kB
+ℹ [pm-core] lib\index.js.map  73.00 kB │ gzip: 19.00 kB
+ℹ [pm-core] lib\index.d.ts    18.47 kB │ gzip:  5.61 kB
+ℹ [pm-core] 3 files, total: 127.05 kB
+✔ [pm-core] Build complete in 724ms
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\plugins\pm-research\tsdown.config.ts 
+ℹ [pm-research] entry: src/index.ts
+ℹ [pm-research] target: es2024
+ℹ [pm-research] tsconfig: tsconfig.json
+
+ WARN  `external` is deprecated. Use `deps.neverBundle` instead.
+
+
+ WARN  `noExternal` is deprecated. Use `deps.alwaysBundle` instead.
+
+ℹ Build start
+ℹ [pm-research] lib\index.js      256.09 kB │ gzip:  65.43 kB
+ℹ [pm-research] lib\index.js.map  454.86 kB │ gzip: 102.94 kB
+ℹ [pm-research] lib\index.d.ts      2.67 kB │ gzip:   1.19 kB
+ℹ [pm-research] 3 files, total: 713.62 kB
+✔ [pm-research] Build complete in 1333ms
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\plugins\domain-router\tsdown.config.ts 
+ℹ [dsh-domain-router] entry: src/index.ts
+ℹ [dsh-domain-router] target: es2024
+ℹ [dsh-domain-router] tsconfig: tsconfig.json
+
+ WARN  `external` is deprecated. Use `deps.neverBundle` instead.
+
+ℹ Build start
+ℹ Cleaning 4 files
+ℹ [dsh-domain-router] lib\index.js       59.82 kB │ gzip: 15.18 kB
+ℹ [dsh-domain-router] lib\index.js.map  115.20 kB │ gzip: 27.30 kB
+ℹ [dsh-domain-router] lib\index.d.ts      0.80 kB │ gzip:  0.46 kB
+ℹ [dsh-domain-router] 3 files, total: 175.82 kB
+✔ [dsh-domain-router] Build complete in 1027ms
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\plugins\research-mind\tsdown.config.ts 
+ℹ [dsh-research-mind] entry: src/index.ts
+ℹ [dsh-research-mind] target: es2024
+ℹ [dsh-research-mind] tsconfig: tsconfig.json
+
+ WARN  `external` is deprecated. Use `deps.neverBundle` instead.
+
+ℹ Build start
+ℹ Cleaning 4 files
+ℹ [dsh-research-mind] lib\index.js      195.51 kB │ gzip: 55.82 kB
+ℹ [dsh-research-mind] lib\index.js.map  383.56 kB │ gzip: 96.02 kB
+ℹ [dsh-research-mind] lib\index.d.ts      1.31 kB │ gzip:  0.68 kB
+ℹ [dsh-research-mind] 3 files, total: 580.39 kB
+✔ [dsh-research-mind] Build complete in 1431ms
+ℹ tsdown v0.22.2 powered by rolldown v1.1.5
+ℹ config file: D:\codes\dsh_workspace\dsh-desktop\dsh-plugin-desktop\tsdown.config.ts 
+ℹ [dsh-plugin-desktop] entry: src/index.ts, src/module-resolution.ts, src/plugin-packages.ts, src/webserver.ts, src/profile.ts, src/profile-manager.ts, src/profile-service.ts, src/profile-context.ts, src/agent-team-seed.ts, src/desktop-plugins.ts, src/pnpm.ts, src/profiles.ts, src/diagnostics.ts, src/notifications.ts, src/diagnostic-export-worker.ts, src/packaged-runtime-smoke.ts, src/runtime.ts, src/electron-runtime.ts, src/desktop-runtime-environment.ts, src/desktop-terminal.ts, src/desktop-cli.ts, src/terminal.ts, src/pm/index.ts, src/update-checker.ts, src/update-download.ts, src/updates.ts, src/windows-pwsh-sandbox.ts, src/windows-acl-runner.ts, src/main.ts, src/host-process-entry.ts
+ℹ [dsh-plugin-desktop] target: es2024
+ℹ [dsh-plugin-desktop] tsconfig: tsconfig.json
+ℹ [dsh-plugin-desktop/bin] entry: src/bin.ts
+ℹ [dsh-plugin-desktop/bin] target: es2024
+ℹ [dsh-plugin-desktop/bin] tsconfig: tsconfig.json
+ℹ [dsh-plugin-desktop/preload] entry: src/preload.ts, src/compatibility-preload.ts
+ℹ [dsh-plugin-desktop/preload] target: es2022
+ℹ [dsh-plugin-desktop/preload] tsconfig: tsconfig.json
+
+ WARN  `external` is deprecated. Use `deps.neverBundle` instead.
+
+ℹ Build start
+ℹ [dsh-plugin-desktop/bin] [ESM] Granting execute permission to lib\bin.js
+ℹ [dsh-plugin-desktop/preload] [CJS] lib\preload.cjs                    2.40 kB │ gzip: 0.87 kB
+ℹ [dsh-plugin-desktop/preload] [CJS] lib\compatibility-preload.cjs      1.00 kB │ gzip: 0.40 kB
+ℹ [dsh-plugin-desktop/preload] [CJS] lib\preload.cjs.map                7.73 kB │ gzip: 2.72 kB
+ℹ [dsh-plugin-desktop/preload] [CJS] lib\compatibility-preload.cjs.map  2.64 kB │ gzip: 0.99 kB
+ℹ [dsh-plugin-desktop/preload] [CJS] 4 files, total: 13.77 kB
+ℹ [dsh-plugin-desktop/bin] [ESM] lib\bin.js      11.80 kB │ gzip:  3.98 kB
+ℹ [dsh-plugin-desktop/bin] [ESM] lib\bin.js.map  56.38 kB │ gzip: 14.09 kB
+ℹ [dsh-plugin-desktop/bin] [ESM] 2 files, total: 68.17 kB
+✔ [dsh-plugin-desktop/preload] Build complete in 126ms
+✔ [dsh-plugin-desktop/bin] Build complete in 127ms
+ℹ [dsh-plugin-desktop] Hint: consider adding deps.onlyBundle option to avoid unintended bundling of dependencies, or set deps.onlyBundle: false to disable this hint.
+See more at https://tsdown.dev/options/dependencies#deps-onlybundle
+Detected dependencies in bundle:
+- @vscode/ripgrep
+ℹ [dsh-plugin-desktop] [ESM] lib\main.js                                      222.06 kB │ gzip: 54.49 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\index.js                                      24.26 kB │ gzip:  7.34 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\host-process-entry.js                         14.22 kB │ gzip:  4.29 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\updates.js                                    13.25 kB │ gzip:  3.94 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\packaged-runtime-smoke.js                     11.96 kB │ gzip:  3.69 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-export-worker.js                   10.80 kB │ gzip:  3.27 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\pnpm.js                                        6.54 kB │ gzip:  2.32 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\notifications.js                               6.31 kB │ gzip:  2.15 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\windows-acl-runner.js                          6.23 kB │ gzip:  2.54 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\windows-pwsh-sandbox.js                        5.62 kB │ gzip:  2.23 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-cli.js                                 4.96 kB │ gzip:  1.84 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\webserver.js                                   3.94 kB │ gzip:  1.59 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profiles.js                                    1.96 kB │ gzip:  0.81 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile.js                                     1.72 kB │ gzip:  0.57 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-checker.js                              1.07 kB │ gzip:  0.39 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\terminal.js                                    1.02 kB │ gzip:  0.57 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-plugins.js                             0.85 kB │ gzip:  0.28 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostics.js                                 0.82 kB │ gzip:  0.46 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-download.js                             0.81 kB │ gzip:  0.31 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-manager.js                             0.49 kB │ gzip:  0.20 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\electron-runtime.js                            0.32 kB │ gzip:  0.19 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\agent-team-seed.js                             0.27 kB │ gzip:  0.16 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\module-resolution.js                           0.25 kB │ gzip:  0.15 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\pm.js                                          0.23 kB │ gzip:  0.14 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-runtime-environment.js                 0.19 kB │ gzip:  0.13 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-terminal.js                            0.17 kB │ gzip:  0.12 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-service.js                             0.14 kB │ gzip:  0.11 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-context.js                             0.12 kB │ gzip:  0.10 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\plugin-packages.js                             0.11 kB │ gzip:  0.10 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\runtime.js                                     0.01 kB │ gzip:  0.03 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\main.js.map                                  424.41 kB │ gzip: 99.82 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\electron-runtime-DqSNLxsu.js.map             315.49 kB │ gzip: 78.61 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-channel-admission-fDg7IIJ3.js.map    166.57 kB │ gzip: 41.42 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\electron-runtime-DqSNLxsu.js                 165.80 kB │ gzip: 45.12 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-C5Y0-tS-.js.map                      145.97 kB │ gzip: 38.48 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-channel-admission-fDg7IIJ3.js         87.95 kB │ gzip: 23.14 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-C5Y0-tS-.js                           81.70 kB │ gzip: 22.55 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\settings-bridge-DRU7b_L5.js.map               72.41 kB │ gzip: 17.76 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-plugins-DH5HfRRb.js.map               60.85 kB │ gzip: 12.99 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\agent-team-seed-BGau-DUq.js.map               60.04 kB │ gzip: 13.53 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\tray-locale-MwRvjNj7.js.map                   46.61 kB │ gzip: 11.70 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\module-resolution-CcoXnXDo.js.map             46.12 kB │ gzip: 10.80 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-download-CveHNbvX.js.map               44.10 kB │ gzip: 11.49 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lifecycle-events-BsI4ve_r.js.map              43.69 kB │ gzip: 10.15 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\index.js.map                                  42.15 kB │ gzip: 11.82 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-checker-BqS7ZmkS.js.map                40.84 kB │ gzip: 11.69 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-terminal-CuNqJpGB.js.map              39.99 kB │ gzip: 10.42 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\settings-bridge-DRU7b_L5.js                   38.05 kB │ gzip:  9.90 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-settings-route-EeKP4ZSc.js.map        37.54 kB │ gzip:  7.01 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\agent-team-seed-BGau-DUq.js                   37.11 kB │ gzip:  9.01 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-runtime-environment-DVeg5VIT.js.map   34.02 kB │ gzip:  9.51 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-plugins-DH5HfRRb.js                   31.83 kB │ gzip:  6.86 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\tray-locale-MwRvjNj7.js                       30.75 kB │ gzip:  9.07 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lan-https-runtime-6lVFk32q.js.map             29.29 kB │ gzip:  8.07 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lan-https-certificate-CuSooUsn.js.map         28.79 kB │ gzip:  7.68 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-manager-DnLq64V4.js.map               27.98 kB │ gzip:  7.68 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\host-process-entry.js.map                     27.30 kB │ gzip:  8.05 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\updates.js.map                                27.11 kB │ gzip:  7.42 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-download-CveHNbvX.js                   25.03 kB │ gzip:  6.84 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\module-resolution-CcoXnXDo.js                 22.91 kB │ gzip:  4.86 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-terminal-CuNqJpGB.js                  22.61 kB │ gzip:  6.25 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lifecycle-events-BsI4ve_r.js                  22.53 kB │ gzip:  5.55 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\update-checker-BqS7ZmkS.js                    21.60 kB │ gzip:  6.63 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\packaged-runtime-smoke.js.map                 19.59 kB │ gzip:  6.03 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-export-worker.js.map               19.21 kB │ gzip:  5.45 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-runtime-environment-DVeg5VIT.js       19.04 kB │ gzip:  5.69 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-settings-route-EeKP4ZSc.js            18.01 kB │ gzip:  3.70 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lan-https-certificate-CuSooUsn.js             16.36 kB │ gzip:  4.48 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-manager-DnLq64V4.js                   15.72 kB │ gzip:  4.61 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\log-files-CJwv9eE8.js.map                     14.32 kB │ gzip:  4.46 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\lan-https-runtime-6lVFk32q.js                 14.22 kB │ gzip:  4.27 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-service-BRZQTDkG.js.map               13.58 kB │ gzip:  3.65 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\pnpm.js.map                                   13.37 kB │ gzip:  4.19 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\notifications.js.map                          11.36 kB │ gzip:  3.81 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\windows-acl-runner.js.map                     11.06 kB │ gzip:  4.09 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\package-overlay-Ca250500.js.map                9.59 kB │ gzip:  3.17 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\windows-pwsh-sandbox.js.map                    9.39 kB │ gzip:  3.49 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-record-CHHQMpLB.js.map              9.29 kB │ gzip:  3.33 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-context-Bt2xSA6k.js.map                8.97 kB │ gzip:  3.21 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-cli.js.map                             8.59 kB │ gzip:  3.13 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-export-CHpLmCFd.js.map              8.42 kB │ gzip:  2.96 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\webserver.js.map                               7.62 kB │ gzip:  2.88 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\log-files-CJwv9eE8.js                          7.57 kB │ gzip:  2.60 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-service-BRZQTDkG.js                    6.29 kB │ gzip:  1.83 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\platform-login-BFKNMEcY.js.map                 5.58 kB │ gzip:  2.21 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-browser-access-5-Ph3Uv7.js.map         5.23 kB │ gzip:  2.04 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\package-overlay-Ca250500.js                    4.91 kB │ gzip:  1.74 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profile-context-Bt2xSA6k.js                    4.74 kB │ gzip:  1.81 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-record-CHHQMpLB.js                  4.51 kB │ gzip:  1.90 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostic-export-CHpLmCFd.js                  4.10 kB │ gzip:  1.50 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\packaged-runtime-path-BJR_Zwad.js.map          3.92 kB │ gzip:  1.67 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\profiles.js.map                                3.58 kB │ gzip:  1.36 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\developer-logging-CZcXvx4-.js.map              3.53 kB │ gzip:  1.48 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\plugin-packages-DswBdCpI.js.map                2.67 kB │ gzip:  1.19 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\product-identity-JH_NapFP.js.map               2.67 kB │ gzip:  1.03 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\platform-login-BFKNMEcY.js                     2.64 kB │ gzip:  1.12 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-browser-access-5-Ph3Uv7.js             2.59 kB │ gzip:  1.13 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\packaged-runtime-path-BJR_Zwad.js              2.23 kB │ gzip:  1.01 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\developer-logging-CZcXvx4-.js                  2.12 kB │ gzip:  0.91 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\asar-archive-policy-Cah5WU6P.js.map            1.95 kB │ gzip:  1.05 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\product-identity-JH_NapFP.js                   1.94 kB │ gzip:  0.72 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\plugin-packages-DswBdCpI.js                    1.69 kB │ gzip:  0.79 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\terminal.js.map                                1.60 kB │ gzip:  0.81 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\asar-archive-policy-Cah5WU6P.js                1.57 kB │ gzip:  0.87 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\pnpm-policy-CncQ8uiy.js.map                    1.43 kB │ gzip:  0.74 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\diagnostics.js.map                             1.32 kB │ gzip:  0.67 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\directory-picker-contract-BRGGtgwE.js.map      1.27 kB │ gzip:  0.63 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\pnpm-policy-CncQ8uiy.js                        1.12 kB │ gzip:  0.59 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\directory-picker-contract-BRGGtgwE.js          0.74 kB │ gzip:  0.38 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-port-DWrq-_UM.js.map                   0.46 kB │ gzip:  0.33 kB
+ℹ [dsh-plugin-desktop] [ESM] lib\desktop-port-DWrq-_UM.js                       0.29 kB │ gzip:  0.22 kB
+ℹ [dsh-plugin-desktop] [ESM] 111 files, total: 3.02 MB
+✔ [dsh-plugin-desktop] Build complete in 295ms
+[36mvite v8.2.1 [32mbuilding client environment for production...[36m[39m
+[2Ktransforming...✓ 2072 modules transformed.
+rendering chunks...
+computing gzip size...
+lib/client.js  1,040.49 kB │ gzip: 213.38 kB
+
+[32m✓ built in 761ms[39m
+[36mvite v8.2.1 [32mbuilding client environment for production...[36m[39m
+[2Ktransforming...✓ 2091 modules transformed.
+rendering chunks...
+computing gzip size...
+lib/native-ui/compatibility-chrome.html                               1.23 kB │ gzip:  0.51 kB
+lib/native-ui/desktop-dialog.html                                     1.23 kB │ gzip:  0.52 kB
+lib/native-ui/profile-create.html                                     1.26 kB │ gzip:  0.50 kB
+lib/native-ui/profile-selector.html                                   1.55 kB │ gzip:  0.58 kB
+lib/native-ui/setup-wizard.html                                       1.72 kB │ gzip:  0.61 kB
+lib/native-ui/recovery.html                                           1.98 kB │ gzip:  0.67 kB
+lib/native-ui/assets/inter-vietnamese-wght-normal-CBcvBZtf.woff2     10.25 kB
+lib/native-ui/assets/inter-greek-ext-wght-normal-DlzME5K_.woff2      11.23 kB
+lib/native-ui/assets/inter-cyrillic-wght-normal-DqGufNeO.woff2       18.74 kB
+lib/native-ui/assets/inter-greek-wght-normal-CkhJZR-_.woff2          18.99 kB
+lib/native-ui/assets/inter-cyrillic-ext-wght-normal-BOeWTOD4.woff2   25.96 kB
+lib/native-ui/assets/inter-latin-wght-normal-Dx4kXJAl.woff2          48.25 kB
+lib/native-ui/assets/inter-latin-ext-wght-normal-DO1Apj_S.woff2      85.06 kB
+lib/native-ui/assets/compatibility-chrome-BLcR52ZE.css                8.88 kB │ gzip:  1.88 kB
+lib/native-ui/assets/button-BM6j0neA.css                             46.26 kB │ gzip:  8.74 kB
+lib/native-ui/assets/x-PaI3SME5.js                                    0.18 kB │ gzip:  0.17 kB │ map:   0.80 kB
+lib/native-ui/assets/plus-586LpL9y.js                                 0.18 kB │ gzip:  0.17 kB │ map:   0.81 kB
+lib/native-ui/assets/arrow-left-DEhUOBcF.js                           0.20 kB │ gzip:  0.19 kB │ map:   0.85 kB
+lib/native-ui/assets/circle-question-mark-BxPdQEIw.js                 0.29 kB │ gzip:  0.24 kB │ map:   1.08 kB
+lib/native-ui/assets/triangle-alert-CXyg-T1Y.js                       0.30 kB │ gzip:  0.24 kB │ map:   1.07 kB
+lib/native-ui/assets/label-DnHg4f6n.js                                0.31 kB │ gzip:  0.25 kB │ map:   0.67 kB
+lib/native-ui/assets/DesktopFrame-NVgefpMs.js                         0.45 kB │ gzip:  0.31 kB │ map:   1.27 kB
+lib/native-ui/assets/input-BOdJaKpn.js                                0.52 kB │ gzip:  0.36 kB │ map:   0.89 kB
+lib/native-ui/assets/rolldown-runtime-CbXtAM7H.js                     0.58 kB │ gzip:  0.36 kB
+lib/native-ui/assets/refresh-cw-CG79o8kN.js                           0.68 kB │ gzip:  0.37 kB │ map:   2.40 kB
+lib/native-ui/assets/alert-DnQRq_qx.js                                0.76 kB │ gzip:  0.41 kB │ map:   1.87 kB
+lib/native-ui/assets/card-CN8DZa_C.js                                 1.09 kB │ gzip:  0.48 kB │ map:   3.22 kB
+lib/native-ui/assets/DirectionContext-CtFDjqpT.js                     1.84 kB │ gzip:  0.94 kB │ map:  10.43 kB
+lib/native-ui/assets/profile-selector-5IvfxwK7.js                     2.44 kB │ gzip:  1.20 kB │ map:   6.71 kB
+lib/native-ui/assets/profile-create-ya3WKi-L.js                       3.32 kB │ gzip:  1.68 kB │ map:   7.98 kB
+lib/native-ui/assets/desktop-dialog--YwQ3PId.js                       4.32 kB │ gzip:  1.80 kB │ map:  11.17 kB
+lib/native-ui/assets/stateAttributesMapping-CcpqOHNy.js               4.34 kB │ gzip:  1.94 kB │ map:  34.25 kB
+lib/native-ui/assets/CompositeRoot-5bnpPc1h.js                        9.08 kB │ gzip:  3.60 kB │ map:  43.82 kB
+lib/native-ui/assets/scroll-area-CrHNm-VY.js                         12.44 kB │ gzip:  4.92 kB │ map:  62.96 kB
+lib/native-ui/assets/popupStateMapping-By0auEK7.js                   27.84 kB │ gzip:  9.74 kB │ map: 149.86 kB
+lib/native-ui/assets/recovery-DWCw0ev8.js                            32.01 kB │ gzip: 10.01 kB │ map: 105.52 kB
+lib/native-ui/assets/recovery-copy-CTy7Fl1f.js                       59.71 kB │ gzip: 17.99 kB │ map: 139.73 kB
+lib/native-ui/assets/setup-wizard-DRROmxXZ.js                        70.99 kB │ gzip: 23.47 kB │ map: 277.73 kB
+lib/native-ui/assets/compatibility-chrome-CrQZKIC8.js                76.04 kB │ gzip: 27.14 kB │ map: 317.22 kB
+lib/native-ui/assets/button-RjGiFP_J.js                             180.98 kB │ gzip: 59.22 kB │ map: 541.68 kB
+
+[32m✓ built in 877ms[39m
+BUILD_EXIT=0

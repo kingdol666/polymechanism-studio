@@ -105,6 +105,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_mechanism_screen',
       'pm_saxs_pro',
       'pm_dsc_analyze',
+      'pm_isothermal_crystallization_analyze',
       'pm_tensile_analyze',
       'pm_rheology_analyze',
       'pm_tga_analyze',
@@ -126,8 +127,13 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_list',
       'domain_recall',
       'domain_remember',
+      'mind_recall',
+      'mind_reflect',
+      'mind_get',
+      'mind_apply',
+      'mind_learn',
     ],
-    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
+    skills: ['polymer-physics', 'mechanism-discovery', 'simulation-workflow', 'data-analysis', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation', 'research-mind'],
     contract: '输出：{"findings":[],"hypotheses":[],"evidenceIds":[],"gaps":[],"nextActions":[]}',
   },
   {
@@ -144,6 +150,7 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'pm_waxs_pro',
       'pm_saxs_pro',
       'pm_dsc_analyze',
+      'pm_isothermal_crystallization_analyze',
       'pm_tensile_analyze',
       'pm_rheology_analyze',
       'pm_tga_analyze',
@@ -169,13 +176,18 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_list',
       'domain_recall',
       'domain_remember',
+      'mind_recall',
+      'mind_reflect',
+      'mind_get',
+      'mind_apply',
+      'mind_learn',
       'read',
       'write',
       'grep',
       'pwsh',
       'todo_write',
     ],
-    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation'],
+    skills: ['waxs-analysis', 'ftir-analysis', 'saxs-analysis', 'waxs-pro-processing', 'optics-birefringence', 'data-analysis', 'python-env', 'domain-routing', 'dsc-analysis', 'rheology-analysis', 'tensile-analysis', 'instrument-import', 'fastpath-6curve', 'thermal-analysis', 'waxs-indexing', 'dma-analysis', 'kinetics-analysis', 'knowledge-curation', 'research-mind'],
     contract: '输出：{"measurements":[],"conditions":[],"evidenceIds":[],"fitQuality":{},"gaps":[]}',
   },
   {
@@ -212,12 +224,17 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_list',
       'domain_recall',
       'domain_remember',
+      'mind_recall',
+      'mind_reflect',
+      'mind_get',
+      'mind_apply',
+      'mind_learn',
       'read',
       'write',
       'pwsh',
       'todo_write',
     ],
-    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing', 'thermal-analysis', 'waxs-indexing', 'kinetics-analysis', 'knowledge-curation'],
+    skills: ['simulation-workflow', 'polymer-physics', 'experiment-design', 'data-analysis', 'python-env', 'domain-routing', 'thermal-analysis', 'waxs-indexing', 'kinetics-analysis', 'knowledge-curation', 'research-mind'],
     contract: '输出：{"model":"","parameters":{},"goodnessOfFit":{},"predictions":[],"limits":[],"evidenceIds":[]}',
   },
   {
@@ -266,8 +283,14 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_list',
       'domain_recall',
       'domain_remember',
+      'mind_recall',
+      'mind_reflect',
+      'mind_get',
+      'mind_apply',
+      'mind_learn',
+      'mind_source',
     ],
-    skills: ['literature-review', 'lit-library', 'kb-grounded-answer', 'doc-routing', 'domain-routing', 'knowledge-curation'],
+    skills: ['literature-review', 'lit-library', 'kb-grounded-answer', 'doc-routing', 'domain-routing', 'knowledge-curation', 'research-mind'],
     contract: '输出：{"papers":[{"doi":"","title":"","year":0,"quartile":""}],"quotes":[{"text":"","page":0,"doi":""}],"evidenceIds":[],"gaps":[]}；库内无命中必须写 gaps，不得编造。',
   },
   {
@@ -290,10 +313,18 @@ const BLUEPRINTS: readonly AgentBlueprint[] = Object.freeze([
       'domain_scope',
       'domain_list',
       'domain_recall',
+      'mind_recall',
+      'mind_reflect',
+      'mind_get',
+      'mind_apply',
+      'mind_learn',
+      'mind_review',
+      'mind_synthesize',
+      'mind_stats',
       'read',
       'grep',
     ],
-    skills: ['scientific-review', 'mechanism-discovery', 'data-analysis', 'domain-routing'],
+    skills: ['scientific-review', 'mechanism-discovery', 'data-analysis', 'domain-routing', 'research-mind'],
     contract: '输出：{"verdict":"pass|revise|reject","violations":[],"missingEvidence":[],"requiredChanges":[]}',
   },
 ])
@@ -455,6 +486,34 @@ const UPGRADE_SKILLS_270: Readonly<Record<string, readonly string[]>> = Object.f
   literature: ['knowledge-curation'],
 })
 
+/** 2.7.2 isothermal-crystallization round: ISO Integral(%) -> t1/2/Avrami tool
+ * for the measurement-facing experts. Same pristine-subset gate as the earlier
+ * stages so user-edited whitelists are preserved. */
+const UPGRADE_ISO_CRYSTALLIZATION_272: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  physicist: ['pm_isothermal_crystallization_analyze'],
+  characterization: ['pm_isothermal_crystallization_analyze'],
+})
+
+/** Research Mind round: mind_* tools + the research-mind protocol skill for
+ * every expert (reviewer also reviews and synthesizes skills). */
+const UPGRADE_RESEARCH_MIND: Readonly<Record<string, { readonly tools: readonly string[]; readonly skills: readonly string[] }>> = Object.freeze({
+  physicist: { tools: ['mind_recall', 'mind_get', 'mind_apply', 'mind_learn'], skills: ['research-mind'] },
+  characterization: { tools: ['mind_recall', 'mind_get', 'mind_apply', 'mind_learn'], skills: ['research-mind'] },
+  modeler: { tools: ['mind_recall', 'mind_get', 'mind_apply', 'mind_learn'], skills: ['research-mind'] },
+  literature: { tools: ['mind_recall', 'mind_get', 'mind_apply', 'mind_learn', 'mind_source'], skills: ['research-mind'] },
+  reviewer: { tools: ['mind_recall', 'mind_get', 'mind_apply', 'mind_learn', 'mind_review', 'mind_synthesize', 'mind_stats'], skills: ['research-mind'] },
+})
+
+/** SciBrain round: every expert that already owns the brain gains reflection
+ * (`mind_reflect` over the signals the brain captured by itself). */
+const UPGRADE_SCIBRAIN_REFLECT: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  physicist: ['mind_reflect'],
+  characterization: ['mind_reflect'],
+  modeler: ['mind_reflect'],
+  literature: ['mind_reflect'],
+  reviewer: ['mind_reflect'],
+})
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -492,6 +551,9 @@ function upgradeAgentStore(
     const research270 = UPGRADE_RESEARCH_270[blueprint.name]
     const nucleation = UPGRADE_NUCLEATION_270[blueprint.name] ?? []
     const skills270 = UPGRADE_SKILLS_270[blueprint.name] ?? []
+    const isoCrystallization = UPGRADE_ISO_CRYSTALLIZATION_272[blueprint.name] ?? []
+    const mind = UPGRADE_RESEARCH_MIND[blueprint.name]
+    const reflect = UPGRADE_SCIBRAIN_REFLECT[blueprint.name] ?? []
     const existing = records.find((agent) => agent.id === blueprint.id)
       ?? records.find((agent) => agent.name === blueprint.name)
     if (existing === undefined) continue
@@ -513,8 +575,13 @@ function upgradeAgentStore(
       && research270.skills.every(skill => existingSkills.includes(skill)))
     const hasNucleation = nucleation.every(tool => existingTools.includes(tool))
     const hasSkills270 = skills270.every(skill => existingSkills.includes(skill))
+    const hasIsoCrystallization = isoCrystallization.every(tool => existingTools.includes(tool))
+    const hasMind = mind === undefined || (
+      mind.tools.every(tool => existingTools.includes(tool))
+      && mind.skills.every(skill => existingSkills.includes(skill)))
+    const hasReflect = reflect.every(tool => existingTools.includes(tool))
     if (already25 && hasExtension && hasAnalysis && hasResearch && hasResearch270
-      && hasNucleation && hasSkills270) continue
+      && hasNucleation && hasSkills270 && hasIsoCrystallization && hasMind && hasReflect) continue
 
     let nextTools = [...existingTools]
     let nextSkills = [...existingSkills]
@@ -633,6 +700,42 @@ function upgradeAgentStore(
         changed = true
       } else {
         logger?.info(`agent team: ${blueprint.name} has a customized skill list; 2.7.0 skills not added`)
+      }
+    }
+
+    if (isoCrystallization.length > 0 && !hasIsoCrystallization) {
+      const priorTools = blueprint.tools.filter(tool => !isoCrystallization.includes(tool))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+      if (stillPristine) {
+        for (const tool of isoCrystallization) if (!nextTools.includes(tool)) nextTools.push(tool)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; isothermal crystallization tool not added`)
+      }
+    }
+
+    if (mind !== undefined && !hasMind) {
+      const priorTools = blueprint.tools.filter(tool => !mind.tools.includes(tool))
+      const priorSkills = blueprint.skills.filter(skill => !mind.skills.includes(skill))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+        && nextSkills.every(skill => priorSkills.includes(skill))
+      if (stillPristine) {
+        for (const tool of mind.tools) if (!nextTools.includes(tool)) nextTools.push(tool)
+        for (const skill of mind.skills) if (!nextSkills.includes(skill)) nextSkills.push(skill)
+        changed = true
+      } else {
+        logger?.info(`agent team: ${blueprint.name} has a customized whitelist; research-mind tools not added`)
+      }
+    }
+
+    if (reflect.length > 0 && !hasReflect) {
+      const priorTools = blueprint.tools.filter(tool => !reflect.includes(tool))
+      const stillPristine = nextTools.every(tool => isShellTool(tool) || priorTools.includes(tool))
+      // Reflection only extends a whitelist that already owns the brain; a store
+      // without it is brought up by the mind stage instead.
+      if (stillPristine && nextTools.includes('mind_learn')) {
+        for (const tool of reflect) if (!nextTools.includes(tool)) nextTools.push(tool)
+        changed = true
       }
     }
 

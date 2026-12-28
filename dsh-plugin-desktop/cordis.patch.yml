@@ -114,6 +114,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -310,6 +329,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -486,6 +524,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -651,6 +708,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -814,6 +890,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -975,6 +1070,25 @@
                 retrieval only with crossDomain=true and relatedDomains; domain
                 memory uses domain_remember / domain_recall with the project tag;
                 raw cognition_remember / cognition_recall is forbidden for experts.
+
+                SciBrain protocol (all polymer experts): you own a learning
+                brain — a persistent knowledge network of paradigms, experiences,
+                concepts and synthesized skills exposed through mind_* tools. It
+                learns by itself: tool failures and their fixes, gate blocks,
+                settled hypotheses, QC flags and user corrections are captured
+                automatically, and the [SciBrain] context block carries your
+                thinking structure plus a reflection reminder. At task start call
+                mind_recall() (no query) for the digest; before designing analyses
+                or when stuck call mind_recall(query=...) and mind_get(id); when
+                you adopt a paradigm or lesson call mind_apply(unitIds, outcome,
+                context); when the reminder lists unreflected signals call
+                mind_reflect() and distill the transferable lessons with
+                mind_learn(units, signalIds); after reading a paper call
+                mind_source / mind_learn with provenance (DOI / projectId). Mind
+                nodes are method advice, not evidence: reports still cite
+                evidenceIds from the ledger. The research-mind skill defines the
+                full protocol; reviewer is the only preset that may call
+                mind_review.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

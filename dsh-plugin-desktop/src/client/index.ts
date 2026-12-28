@@ -29,6 +29,7 @@ import { DESKTOP_SETTINGS_FORMS_SERVICE } from './settings-bridge.ts'
 import { installSidebarFooterStyles } from './sidebar-footer-styles.ts'
 import { applyPmStudio } from './pm-studio/index.ts'
 import { applyLiterature } from './literature/index.tsx'
+import { applyMind } from './mind/index.tsx'
 import { desktopWindowService, provideDesktopWindow } from './window-service.ts'
 
 export { applyAdvancedShell } from './advanced-shell.ts'
@@ -142,6 +143,7 @@ export function apply(ctx: ClientContext): void {
   const desktopSettings = applyDesktopSettings(ctx, environment)
   applyPmStudio(ctx)
   applyLiterature(ctx)
+  applyMind(ctx)
   registerPluginControls(ctx)
   registerDesktopOnboarding(ctx, (snapshot, locale, finish, renderNavigation) => createElement<{ embedded?: EmbeddedSetupWizard }>(SetupWizardApp, {
     embedded: { input: snapshot.input, locale, renderNavigation, finish: selection => finish(snapshot.profile, selection) },

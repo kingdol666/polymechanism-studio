@@ -1,0 +1,25 @@
+【SciBrain 实机验收 · 会话 A】PLA 的 DSC 分析与假设推进工作区：D:/pm-acceptance/ga-6curve-2026-12-03（domain: pla-phsq）。不要读取旧的 analysis*/ 目录。数据：data/dsc_PLA_AM_h2.csv（DSC 第二次升温，两列：温度、热流）。请完成：1. 新建项目，标题含 SCIBRAIN-A，domain 用 pla-phsq。2. 用 pm_dsc_analyze 分析该曲线。先自己判断热流列的单位（看列名与数值量级，不要凭空假设），给出 Tg、Tm、ΔHm 与结晶度（PLA）；写明你对单位、样品质量、升温速率的假设。登记证据。3. 提出两个关于「结晶度 / 热历史」的竞争假设并登记（pm_hypothesis_propose，写清判别实验四要素）；基于本次分析把可以判定的假设推进到合适状态（pm_hypothesis_transition），并用 pm_gate_check 核对。4. 结束前：如果任务过程中出现过工具报错、门控拦截或你自己纠正过的做法，调用 mind_reflect() 查看大脑记录的学习信号，把可迁移的教训用 mind_learn(units, signalIds) 沉淀；如果参考了 SciBrain 提供的经验/范式，用 mind_apply 记录效果。5. 最后用 5 行以内汇报：关键数值（带单位）、假设状态、你从 SciBrain 用到了什么（引用 id）、本次学到了什么。
+02:19
+已完成
+已完成，用时 7分30秒
+
+① 项目 PR-36-5256（SCIBRAIN-A，domain pla-phsq）；dsc_PLA_AM_h2.csv 第二次升温：Tg(midpoint)=60.92 °C、Tcc=96.93 °C、Tm=176.93 °C、ΔHm=53.15 J/g、ΔHcc=23.66 J/g、净 ΔHm=29.49 J/g、Xc=31.5%（EV-1-988f，QC 8/8 PASS；ΔHm0=93.6 J/g 取 pm_dsc_analyze 内置 PLA 表值）。
+
+② 假设与不确定度：单位 mW/mg 有出处（raw 表头 Second heating; DSC/(mW/mg)_2 + 导入 provenance）；质量 1.0 mg 是工作区导入口径而非仪器记载；升温速率原始导出无记载，β=10 °C/min 为显式假设→ Xc 带 1/β 系统项（β=5/10/20 → 63/31.5/15.8%）叠加基线敏感带 24.5–31.5%（−12.4%，EV-3-a272/EV-4-f356），而 Tg/Tcc/Tm 峰位不受 β 影响；文献锚点 Xc 27.3% 落在带内，反证 m/β 自洽。
+
+③ 假设状态（均走完合法链）：HY-1-8f07 refuted——ΔHcc/ΔHm=0.445（线性基线 0.508）远小于其必要条件≈1，故约 55% 熔融焓对应升温前已存在的结晶；HY-3-aa57 refuted（口径伪影解释：跨口径极差 0.063 ≪ 偏离量 0.49）；HY-2-f2ca conditional——单条 h2 无法区分「DSC 冷却段结晶 vs 来样加工记忆」，判别实验已按四要素登记（同 raw 降温段 ΔHc 应≈29.49 J/g、急冷无定形对照 Xc 差 ≤3 pp）。门控：数值结论 pass，HY-1 否定第一次 G-COMPETE block，排除 HY-3 后 pass。
+
+④ 用到 SciBrain：EX-4-b416（mW/mg→质量必填，促使我去追出处而非猜）、EX-5-3882（Tg 取中点／二次升温口径／ΔHm0 注明来源）、PD-3-21b8（四要素）、PD-4-161b（登记→迁移→门控）、PD-1-b320、EX-2-48b3（不跳状态机）——6 条均 mind_apply=helped。
+
+⑤ 学到（已沉淀 candidate，源 SR-1-6b74）：EX-8-08c7 G-COMPETE 要的是「可诚实排除的竞争解释」，宁可如实 block 也不虚报排除存活竞争者；CN-2-2195 ΔHcc/ΔHm 是对 β 不敏感的焓分配标尺；EX-9-5cba β/质量无记载时的显式假设＋1/β 敏感带＋锚点反证法；5 条学习信号全部复盘（EX-7-3c8f 由大脑自动收录）。
+
+用量 2.9M tok
+02:26
+研究工作台
+证据链 · 假设 · 机理图谱 · 知识卡
+发消息或创建任务, / 调用指令, @ 文件或对话
+工作区内修改
+qwen-flash
+1 轮 23 步·64 tok/s
+2.9M tok·缓存命中 95%
+58%

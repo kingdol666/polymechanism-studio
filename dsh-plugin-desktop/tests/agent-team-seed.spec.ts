@@ -49,6 +49,7 @@ const TOOLS = [
   'pm_mechanism_screen',
   'pm_saxs_pro',
   'pm_dsc_analyze',
+  'pm_isothermal_crystallization_analyze',
   'pm_tga_analyze',
   'pm_dma_analyze',
   'pm_nucleation_analyze',
@@ -102,6 +103,15 @@ const TOOLS = [
   'domain_remember',
   'domain_recall',
   'domain_bootstrap',
+  'mind_recall',
+  'mind_reflect',
+  'mind_get',
+  'mind_apply',
+  'mind_learn',
+  'mind_source',
+  'mind_review',
+  'mind_synthesize',
+  'mind_stats',
   'cognition_context',
   'cognition_recall',
   'cognition_remember',
@@ -141,6 +151,7 @@ const SKILLS = [
   'dma-analysis',
   'kinetics-analysis',
   'knowledge-curation',
+  'research-mind',
 ]
 
 function quietLogger(): {
@@ -178,7 +189,7 @@ describe('buildAgentTeam', () => {
       expect(agent.mode).toBe('spawn')
       expect(agent.maxDepth).toBe(1)
       expect(agent.tools.length).toBeGreaterThanOrEqual(3)
-      expect(agent.tools.length).toBeLessThanOrEqual(40)
+      expect(agent.tools.length).toBeLessThanOrEqual(47)
       expect(agent.agentPreset).toMatch(/^polymer-/u)
       expect(agent.systemPrompt).toContain('evidenceIds')
     }
@@ -429,6 +440,52 @@ describe('seedAgentTeam', () => {
     const modeler = after.agents.find((entry: { name: string }) => entry.name === 'modeler')
     expect(modeler.tools).toContain('pm_arrhenius_fit')
     expect(modeler.tools).toContain('pm_waxs_index')
+  })
+
+  it('adds research-mind tools and skill to a pristine pre-mind store', async () => {
+    const dir = home()
+    await seedAgentTeam(dir, TOOLS, SKILLS)
+    const file = join(dir, 'agent-skill', 'agents.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    const mindTools = ['mind_recall', 'mind_reflect', 'mind_get', 'mind_apply', 'mind_learn', 'mind_source', 'mind_review', 'mind_synthesize', 'mind_stats']
+    for (const agent of store.agents) {
+      agent.tools = agent.tools.filter((tool: string) => !mindTools.includes(tool))
+      agent.skills = agent.skills.filter((skill: string) => skill !== 'research-mind')
+    }
+    writeFileSync(file, JSON.stringify(store, null, 2))
+
+    const result = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(result.upgraded).toEqual(expect.arrayContaining(['physicist', 'characterization', 'modeler', 'literature', 'reviewer']))
+    const after = JSON.parse(readFileSync(file, 'utf8'))
+    for (const agent of after.agents) {
+      expect(agent.tools).toEqual(expect.arrayContaining(['mind_recall', 'mind_reflect', 'mind_get', 'mind_apply', 'mind_learn']))
+      expect(agent.skills).toContain('research-mind')
+    }
+    const reviewer = after.agents.find((agent: { name: string }) => agent.name === 'reviewer')
+    expect(reviewer.tools).toEqual(expect.arrayContaining(['mind_review', 'mind_synthesize', 'mind_stats']))
+    const literature = after.agents.find((agent: { name: string }) => agent.name === 'literature')
+    expect(literature.tools).toContain('mind_source')
+  })
+
+  it('adds mind_reflect to every expert of a pre-SciBrain store that already owns the brain', async () => {
+    const dir = home()
+    await seedAgentTeam(dir, TOOLS, SKILLS)
+    const file = join(dir, 'agent-skill', 'agents.json')
+    const store = JSON.parse(readFileSync(file, 'utf8'))
+    for (const agent of store.agents) agent.tools = agent.tools.filter((tool: string) => tool !== 'mind_reflect')
+    writeFileSync(file, JSON.stringify(store, null, 2))
+
+    const result = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(result.upgraded).toEqual(expect.arrayContaining(['physicist', 'characterization', 'modeler', 'literature', 'reviewer']))
+    const after = JSON.parse(readFileSync(file, 'utf8'))
+    for (const agent of after.agents) {
+      expect(agent.tools.filter((tool: string) => tool === 'mind_reflect')).toHaveLength(1)
+      expect(agent.skills).toContain('research-mind')
+    }
+    // Idempotent: the next boot leaves the upgraded store untouched.
+    const again = await seedAgentTeam(dir, TOOLS, SKILLS)
+    expect(again.upgraded ?? []).toEqual([])
+    expect(again.skipped).toBe('existing')
   })
 
   it('backs up and rebuilds a corrupt store', async () => {

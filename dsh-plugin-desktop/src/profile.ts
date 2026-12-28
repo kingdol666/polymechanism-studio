@@ -780,6 +780,7 @@ export const DESKTOP_SHIPPED_PLUGIN_BUNDLES: readonly string[] = Object.freeze([
   'dsh-agent-skill',
   '@bushizhanghan/dsh-context-budget',
   'dsh-domain-router',
+  'dsh-research-mind',
   'dsh-doc-router',
   'dsh-python-env',
   'dsh-second-opinion',
